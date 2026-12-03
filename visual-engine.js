@@ -393,76 +393,143 @@
           vec2 displayPoint = (displayUv - 0.5) * vec2(uAspect, 1.0);
           float displaySpectrum = readSpectrum(displayUv.x);
           float displayWave = readWaveform(displayUv.x);
+          float worldScroll = time * (2.8 + energy * 1.2);
+          float worldX = displayCell.x + worldScroll;
+          float worldColumn = floor(worldX);
+          float groundRow = floor(displayRows * 0.22);
 
-          float bob = sin(time * 0.85 + phaseA) * 0.018 + bass * 0.035 +
-            pulse * 0.018;
-          vec2 mascotCell = floor(
-            (displayUv - vec2(0.5, 0.54 + bob)) * displayGrid + 0.5
+          float ground = step(displayCell.y, groundRow);
+          float groundSurface = 1.0 - step(
+            0.5,
+            abs(displayCell.y - groundRow)
           );
-          float mascotX = abs(mascotCell.x);
-          float mascotY = mascotCell.y;
-          float headWidth = 5.0 + floor(variationA * 2.0);
-          float head = step(mascotX, headWidth) *
-            step(1.0, mascotY) * step(mascotY, 6.0);
-          float antenna = step(mascotX, 1.0) *
-            step(7.0, mascotY) * step(mascotY, 9.0);
-          float torsoWidth = 3.0 + floor(variationB * 2.0);
-          float torso = step(mascotX, torsoWidth) *
-            step(-5.0, mascotY) * step(mascotY, 0.0);
-          float feet = step(abs(mascotX - 2.0), 1.0) *
-            step(-8.0, mascotY) * step(mascotY, -5.0);
+          float tileRow = floor(displayCell.y / 4.0);
+          float tileColumn = mod(worldColumn + mod(tileRow, 2.0) * 4.0, 8.0);
+          float tileEdge = max(
+            step(7.0, tileColumn),
+            step(3.0, mod(displayCell.y, 4.0))
+          );
+          float terrain = ground * (0.22 + groundSurface * 0.62);
+          float tileLines = ground * tileEdge * 0.045;
+
+          float hillPhase = fract((worldX + variationA * 13.0) / 48.0);
+          float hillHeight = groundRow + 4.0 +
+            floor((1.0 - abs(hillPhase * 2.0 - 1.0)) * 10.0);
+          float hills = step(groundRow + 1.0, displayCell.y) *
+            step(displayCell.y, hillHeight);
+          float hillTexture = step(
+            0.92,
+            hash(vec2(floor(worldX / 4.0), floor(displayCell.y / 3.0)))
+          );
+
+          float cloudScroll = displayCell.x + time * 1.15;
+          float cloudSection = floor(cloudScroll / 44.0);
+          float cloudX = mod(cloudScroll, 44.0);
+          float cloudY = floor(
+            displayRows * (0.68 + hash(vec2(cloudSection, 41.0)) * 0.12)
+          );
+          float cloudWidth = 3.0 +
+            floor(hash(vec2(cloudSection, 43.0)) * 4.0);
+          float cloudBody = step(abs(cloudX - 22.0), cloudWidth) *
+            step(abs(displayCell.y - cloudY), 1.0);
+          float cloudPuff = step(abs(cloudX - 19.0), 2.0) *
+            step(abs(displayCell.y - cloudY - 1.0), 1.0);
+          float clouds = max(cloudBody, cloudPuff);
+
+          float platformSection = floor(worldX / 28.0);
+          float platformX = mod(worldX, 28.0);
+          float platformY = groundRow + 5.0 +
+            floor(hash(vec2(platformSection, 37.0)) * 7.0);
+          float platformActive = step(
+            0.62,
+            hash(vec2(platformSection, 39.0))
+          );
+          float platform = platformActive *
+            step(4.0, platformX) * step(platformX, 20.0) *
+            step(abs(displayCell.y - platformY), 0.5);
+
+          float obstacleSection = floor(worldX / 32.0);
+          float obstacleX = mod(worldX, 32.0);
+          float obstacleHeight = 3.0 +
+            floor(hash(vec2(obstacleSection, 53.0)) * 5.0);
+          float obstacleActive = step(
+            0.46,
+            hash(vec2(obstacleSection, 59.0))
+          );
+          float obstacle = obstacleActive *
+            step(abs(obstacleX - 22.0), 1.0) *
+            step(groundRow + 1.0, displayCell.y) *
+            step(displayCell.y, groundRow + obstacleHeight);
+
+          float tokenSection = floor(worldX / 40.0);
+          float tokenX = mod(worldX, 40.0);
+          float tokenY = groundRow + 5.0 +
+            floor(hash(vec2(tokenSection, 67.0)) * 8.0);
+          float token = max(
+            step(abs(tokenX - 32.0), 1.0) *
+              step(abs(displayCell.y - tokenY), 0.5),
+            step(abs(tokenX - 32.0), 0.5) *
+              step(abs(displayCell.y - tokenY), 1.0)
+          );
+
+          float jumpHeight = floor(clamp(pulse * 5.0 + bass * 1.5, 0.0, 7.0));
+          float heroX = floor(displayGrid.x * (0.38 + variationA * 0.035));
+          float runFrame = mod(floor(time * 7.0 + phaseA), 2.0);
+          vec2 heroCell = vec2(
+            displayCell.x - heroX,
+            displayCell.y - groundRow - jumpHeight
+          );
+          float heroXLocal = abs(heroCell.x);
+          float heroYLocal = heroCell.y;
+          float headWidth = 4.0 + floor(variationA * 1.5);
+          float head = step(heroXLocal, headWidth) *
+            step(6.0, heroYLocal) * step(heroYLocal, 11.0);
+          float cap = step(heroXLocal, headWidth - 1.0) *
+            step(12.0, heroYLocal) * step(heroYLocal, 13.0);
+          float torso = step(heroXLocal, 3.0) *
+            step(2.0, heroYLocal) * step(heroYLocal, 5.0);
+          float arms = step(abs(heroXLocal - 4.0), 0.5) *
+            step(3.0, heroYLocal) * step(heroYLocal, 4.0);
+          float leftLegX = -2.0 - runFrame;
+          float rightLegX = 2.0 + (1.0 - runFrame);
+          float legs = max(
+            step(abs(heroCell.x - leftLegX), 0.5),
+            step(abs(heroCell.x - rightLegX), 0.5)
+          ) * step(abs(heroYLocal - 0.5), 0.5);
           float eyes = max(
-            step(abs(mascotCell.x - 2.0), 0.5),
-            step(abs(mascotCell.x + 2.0), 0.5)
-          ) * step(abs(mascotY - 4.0), 0.5);
-          float mouth = step(mascotX, 1.0) *
-            step(abs(mascotY - (1.0 + floor(pulse * 1.5))), 0.5);
-          float mascot = max(max(head, antenna), max(torso, feet)) *
+            step(abs(heroCell.x - 2.0), 0.5),
+            step(abs(heroCell.x + 2.0), 0.5)
+          ) * step(abs(heroYLocal - 9.0), 0.5);
+          float mouth = step(heroXLocal, 1.0) *
+            step(abs(heroYLocal - (7.0 + floor(pulse * 1.5))), 0.5);
+          float character = max(max(head, cap), max(torso, max(arms, legs))) *
             (1.0 - max(eyes, mouth));
 
-          float meterTop = 0.08 + displaySpectrum * (0.2 + energy * 0.1);
-          float meters = step(0.08, displayUv.y) * step(displayUv.y, meterTop) *
-            step(0.24, abs(displayPoint.x));
-          float traceY = -0.18 + displayWave * (0.08 + energy * 0.06);
-          float waveformTrace = line(displayPoint.y - traceY, 0.012);
-
-          float stepIndex = floor(displayUv.x * 16.0);
-          float stepBand = step(0.07, displayUv.y) * step(displayUv.y, 0.12);
-          float stepPattern = step(
-            0.42,
-            hash(vec2(stepIndex, floor(variationA * 17.0)))
+          float windY = floor(
+            displayRows * 0.58 + displayWave * (2.0 + treble * 4.0)
           );
-          float activeStep = mod(floor(time * 1.3 + phaseB), 16.0);
-          float stepPlayhead = 1.0 - step(0.5, abs(stepIndex - activeStep));
-          float pitchStep = floor(uPitch * 16.0);
-          float pitchMarker = 1.0 - step(0.5, abs(stepIndex - pitchStep));
-          float steps = stepBand *
-            max(stepPattern * 0.42, stepPlayhead * (0.72 + pulse * 0.28));
-          float statusLight = step(
-            0.96,
-            hash(vec2(floor(time * 0.7), floor(variationB * 23.0)))
-          );
+          float windTrace = line(displayCell.y - windY, 0.55) * 0.09;
           float headerMeter = step(0.91, displayUv.y) *
             step(displayUv.y, 0.91 + displaySpectrum * 0.05);
           float recordIndicator = step(0.91, displayUv.x) *
             step(displayUv.x, 0.945) * step(0.94, displayUv.y) *
             step(displayUv.y, 0.96);
-          float border = max(
-            max(step(displayUv.x, 0.015), step(0.985, displayUv.x)),
-            max(step(displayUv.y, 0.02), step(0.98, displayUv.y))
-          );
 
           fieldA = max(
-            max(mascot * (0.82 + bass * 0.4), meters * 0.48),
-            max(border * 0.18, headerMeter * 0.42)
+            max(terrain + tileLines, character * (0.88 + bass * 0.35)),
+            max(platform * 0.62, obstacle * 0.72)
           );
-          fieldB = waveformTrace * (0.52 + mid * 0.5);
-          fieldC = max(steps, max(statusLight * 0.85, recordIndicator * 0.8));
-          fieldC = max(fieldC, pitchMarker * uPitchConfidence * stepBand);
-          spectrumLine = line(
-            displayPoint.y - traceY - displaySpectrum * 0.035,
-            0.01 + bass * 0.003
+          fieldA = max(fieldA, headerMeter * 0.32);
+          fieldB = max(
+            clouds * 0.72,
+            hills * 0.5 + hillTexture * hills * 0.18
           );
+          fieldB = max(fieldB, windTrace * (0.7 + mid * 0.4));
+          fieldC = max(
+            token * (0.6 + treble * 0.5 + pulse * 0.3),
+            recordIndicator * (0.62 + pulse * 0.25)
+          );
+          spectrumLine = windTrace * 0.18;
         }
 
         float coreGlow = exp(-radius * (3.8 - bass * 0.6));
@@ -479,16 +546,26 @@
           }
         }
         vec3 color = background;
-        color += uColorA * fieldA * (1.25 + bass * 0.65 + pulse * 0.5);
-        color += uColorB * fieldB * (0.95 + uMid * 0.7 + radialAudio * 0.4);
-        color += uColorC * fieldC * (0.9 + treble * 0.7 + pulse * 0.35);
-        color += mix(uColorA, uColorB, angularAudio) * spectrumLine * (1.0 + bass * 0.8);
-        if (
-          uStyle < 7.5 ||
-          (uStyle > 9.5 && uStyle < 10.5)
-        ) {
-          color += uColorC * coreGlow *
-            (0.18 + bass * 0.42 + pulse * 0.3 + uOverall * 0.3);
+        if (uStyle > 10.5) {
+          color += vec3(0.76, 0.78, 0.81) * fieldA *
+            (1.1 + bass * 0.35 + pulse * 0.2);
+          color += vec3(0.6, 0.62, 0.65) * fieldB * (1.05 + mid * 0.35);
+          color += vec3(0.92, 0.035, 0.025) * fieldC *
+            (0.88 + treble * 0.35 + pulse * 0.25);
+          color += vec3(0.62) * spectrumLine * (0.9 + bass * 0.35);
+        } else {
+          color += uColorA * fieldA * (1.25 + bass * 0.65 + pulse * 0.5);
+          color += uColorB * fieldB * (0.95 + uMid * 0.7 + radialAudio * 0.4);
+          color += uColorC * fieldC * (0.9 + treble * 0.7 + pulse * 0.35);
+          color += mix(uColorA, uColorB, angularAudio) * spectrumLine *
+            (1.0 + bass * 0.8);
+          if (
+            uStyle < 7.5 ||
+            (uStyle > 9.5 && uStyle < 10.5)
+          ) {
+            color += uColorC * coreGlow *
+              (0.18 + bass * 0.42 + pulse * 0.3 + uOverall * 0.3);
+          }
         }
 
         if (uStyle < 0.5) {
@@ -616,6 +693,12 @@
           float scanline = mod(floor(vUv.y * 72.0), 2.0);
           color *= 0.84 + scanline * 0.16;
           color = floor(color * 5.0) / 5.0;
+        }
+        if (uStyle > 10.5) {
+          float redAccent = max(color.r - max(color.g, color.b), 0.0);
+          float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+          color = vec3(luminance * 0.96);
+          color.r += redAccent * 1.35;
         }
         color = color / (vec3(1.0) + max(color, vec3(0.0)));
 
