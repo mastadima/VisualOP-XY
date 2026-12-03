@@ -1,0 +1,18 @@
+{
+  "name": "visualop-xy",
+  "version": "1.0.0",
+  "description": "Multi-display audio visualizer for OP-XY",
+  "main": "main.js",
+  "scripts": {
+    "bundle:three": "esbuild node_modules/three/build/three.module.js --bundle --platform=browser --format=iife --global-name=VisualOpXYThree --outfile=three.bundle.js",
+    "start": "esbuild node_modules/three/build/three.module.js --bundle --platform=browser --format=iife --global-name=VisualOpXYThree --outfile=three.bundle.js && electron .",
+    "build:mac": "esbuild node_modules/three/build/three.module.js --bundle --platform=browser --format=iife --global-name=VisualOpXYThree --outfile=three.bundle.js && electron-builder --mac dmg",
+    "build:win": "esbuild node_modules/three/build/three.module.js --bundle --platform=browser --format=iife --global-name=VisualOpXYThree --outfile=three.bundle.js && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

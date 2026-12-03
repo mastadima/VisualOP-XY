@@ -1,0 +1,5 @@
+node_modules/
+release/
+dist/
+three.bundle.js
+.DS_Store

@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VisualOP-XY — управление</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0a1119;
+        color: #eaf3f5;
+        accent-color: #7de6d7;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+      }
+
+      header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 20px;
+      }
+
+      .eyebrow {
+        margin: 0 0 7px;
+        color: #79b9b7;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        letter-spacing: -0.035em;
+      }
+
+      p {
+        color: #9eafb8;
+        line-height: 1.5;
+      }
+
+      .intro {
+        margin: 8px 0 0;
+        font-size: 13px;
+      }
+
+      .status-pill {
+        flex: 0 0 auto;
+        padding: 6px 9px;
+        border: 1px solid #264a4a;
+        border-radius: 999px;
+        color: #9bddd4;
+        font-size: 11px;
+      }
+
+      .card {
+        margin-top: 14px;
+        padding: 16px;
+        border: 1px solid #1e303a;
+        border-radius: 12px;
+        background: linear-gradient(145deg, #121f29, #0d1821);
+      }
+
+      .card-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .seed {
+        color: #76cfc4;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+      }
+
+      .world-name {
+        margin: -4px 0 10px;
+        color: #a9c5c6;
+        font-size: 12px;
+      }
+
+      label,
+      output {
+        color: #c3d1d6;
+        font-size: 13px;
+      }
+
+      .field {
+        display: grid;
+        gap: 7px;
+        margin-top: 12px;
+      }
+
+      select,
+      input[type="text"],
+      button {
+        width: 100%;
+        font: inherit;
+      }
+
+      select,
+      input[type="text"] {
+        min-height: 40px;
+        padding: 9px 11px;
+        border: 1px solid #2a414b;
+        border-radius: 7px;
+        outline: none;
+        background: #101c25;
+        color: #eaf3f5;
+      }
+
+      select:focus,
+      input[type="text"]:focus {
+        border-color: #71d5c9;
+      }
+
+      input[type="range"] {
+        width: 100%;
+        margin: 5px 0 0;
+      }
+
+      button {
+        min-height: 40px;
+        padding: 10px 12px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: #71d5c9;
+        color: #071617;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 120ms ease, transform 120ms ease;
+      }
+
+      button:hover:not(:disabled) {
+        background: #94e8dc;
+      }
+
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      button.secondary {
+        border-color: #304651;
+        background: #182833;
+        color: #d7e4e8;
+      }
+
+      button.secondary:hover:not(:disabled) {
+        background: #203742;
+      }
+
+      button.danger {
+        border-color: #513737;
+        background: #2b2023;
+        color: #e2b9b9;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.48;
+      }
+
+      .button-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .primary-action {
+        min-height: 46px;
+        font-size: 14px;
+      }
+
+      #controller-status {
+        min-height: 2.8em;
+        margin: 12px 2px 0;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+
+      @media (max-width: 430px) {
+        body {
+          padding: 17px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">Audio visual instrument</p>
+        <h1>VisualOP-XY</h1>
+        <p class="intro">Генеративная сцена, синхронная на всех экранах.</p>
+      </div>
+      <span class="status-pill">Аудио</span>
+    </header>
+
+    <section class="card" aria-labelledby="generation-heading">
+      <div class="card-heading">
+        <h2 id="generation-heading">Текущая генерация</h2>
+        <output id="seed-label" class="seed">—</output>
+      </div>
+      <p id="world-label" class="world-name">Загружаем тип сцены…</p>
+      <button id="generate" class="primary-action" type="button">
+        Создать новый визуал
+      </button>
+      <div class="field">
+        <label for="preset-name">Сохранить этот вариант</label>
+        <input
+          id="preset-name"
+          type="text"
+          maxlength="48"
+          placeholder="Например, Хроматический прилив"
+        />
+        <button id="save-visual" class="secondary" type="button">
+          Добавить в избранное
+        </button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="saved-heading">
+      <div class="card-heading">
+        <h2 id="saved-heading">Избранные варианты</h2>
+        <output id="saved-count">0</output>
+      </div>
+      <div class="field">
+        <label for="saved-visuals">Выберите сохранённую генерацию</label>
+        <select id="saved-visuals" disabled>
+          <option value="">Пока ничего не сохранено</option>
+        </select>
+      </div>
+      <div class="button-row">
+        <button id="apply-visual" type="button" disabled>Открыть</button>
+        <button id="delete-visual" class="danger" type="button" disabled>
+          Удалить
+        </button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="response-heading">
+      <div class="card-heading">
+        <h2 id="response-heading">Реакция на звук</h2>
+        <output id="volume-value">100%</output>
+      </div>
+      <label for="volume">Интенсивность визуального отклика</label>
+      <input id="volume" type="range" min="0" max="1" step="0.01" value="1" />
+    </section>
+
+    <section class="card" aria-labelledby="display-heading">
+      <div class="card-heading">
+        <h2 id="display-heading">Экраны</h2>
+      </div>
+      <button id="open-visualizers" class="secondary" type="button">
+        Открыть окна визуализации
+      </button>
+      <div class="button-row">
+        <button id="hide-interface" class="secondary" type="button">
+          Скрыть интерфейс
+        </button>
+        <button id="show-interface" class="secondary" type="button">
+          Показать интерфейс
+        </button>
+      </div>
+    </section>
+
+    <p id="controller-status" role="status" aria-live="polite">
+      Загружаем состояние…
+    </p>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const volumeSlider = $("volume");
+      const savedVisualSelect = $("saved-visuals");
+      const controllerStatus = $("controller-status");
+      const worldNames = {
+        orbit: "Хроматические орбиты",
+        aurora: "Полярное течение",
+        resonance: "Гармонический цветок",
+        tunnel: "Призма глубины",
+        lattice: "Резонансная сетка",
+        liquid: "Жидкий спектр",
+        nebula: "Световая туманность",
+        vortex: "Спектральный вихрь"
+      };
+      let visualizerState;
+      let savedVisuals = [];
+
+      function setStatus(message) {
+        controllerStatus.textContent = message;
+      }
+
+      function renderState(state) {
+        if (!state || typeof state !== "object") {
+          return;
+        }
+        visualizerState = state;
+        $("seed-label").value = `#${state.seed.toString(16).padStart(8, "0")}`;
+        $("world-label").textContent =
+          worldNames[state.world] || "Генеративная сцена";
+        volumeSlider.value = String(state.volume);
+        $("volume-value").value = `${Math.round(state.volume * 100)}%`;
+        $("hide-interface").disabled = !state.uiVisible;
+        $("show-interface").disabled = state.uiVisible;
+      }
+
+      function renderSavedVisuals(selectedId = savedVisualSelect.value) {
+        savedVisualSelect.replaceChildren();
+        if (savedVisuals.length === 0) {
+          const option = document.createElement("option");
+          option.value = "";
+          option.textContent = "Пока ничего не сохранено";
+          savedVisualSelect.append(option);
+        } else {
+          for (const visual of savedVisuals) {
+            const option = document.createElement("option");
+            option.value = visual.id;
+            option.textContent = visual.name;
+            savedVisualSelect.append(option);
+          }
+          if (savedVisuals.some((visual) => visual.id === selectedId)) {
+            savedVisualSelect.value = selectedId;
+          }
+        }
+        $("saved-count").value = String(savedVisuals.length);
+        savedVisualSelect.disabled = savedVisuals.length === 0;
+        $("apply-visual").disabled = savedVisuals.length === 0;
+        $("delete-visual").disabled = savedVisuals.length === 0;
+      }
+
+      async function refreshSavedVisuals(selectedId) {
+        savedVisuals = await window.visualOpXY.getSavedVisuals();
+        renderSavedVisuals(selectedId);
+      }
+
+      $("generate").addEventListener("click", async () => {
+        try {
+          renderState(await window.visualOpXY.generateVisual());
+          setStatus("Новая генерация синхронно применена на всех экранах.");
+        } catch (error) {
+          setStatus(`Не удалось создать визуал: ${error.message}`);
+        }
+      });
+
+      $("save-visual").addEventListener("click", async () => {
+        try {
+          savedVisuals = await window.visualOpXY.saveVisual($("preset-name").value);
+          const saved = savedVisuals[savedVisuals.length - 1];
+          $("preset-name").value = "";
+          renderSavedVisuals(saved.id);
+          setStatus(`Вариант «${saved.name}» сохранён на этом компьютере.`);
+        } catch (error) {
+          setStatus(`Не удалось сохранить вариант: ${error.message}`);
+        }
+      });
+
+      $("apply-visual").addEventListener("click", async () => {
+        try {
+          renderState(
+            await window.visualOpXY.applySavedVisual(savedVisualSelect.value)
+          );
+          setStatus("Сохранённый вариант применён на всех экранах.");
+        } catch (error) {
+          setStatus(`Не удалось открыть вариант: ${error.message}`);
+        }
+      });
+
+      $("delete-visual").addEventListener("click", async () => {
+        try {
+          const selected = savedVisuals.find(
+            (visual) => visual.id === savedVisualSelect.value
+          );
+          savedVisuals = await window.visualOpXY.deleteSavedVisual(
+            savedVisualSelect.value
+          );
+          renderSavedVisuals();
+          setStatus(`Вариант «${selected.name}» удалён.`);
+        } catch (error) {
+          setStatus(`Не удалось удалить вариант: ${error.message}`);
+        }
+      });
+
+      volumeSlider.addEventListener("input", () => {
+        $("volume-value").value = `${Math.round(Number(volumeSlider.value) * 100)}%`;
+      });
+      volumeSlider.addEventListener("change", async () => {
+        try {
+          renderState(
+            await window.visualOpXY.sendVisualizerCommand({
+              type: "set-volume",
+              volume: Number(volumeSlider.value)
+            })
+          );
+          setStatus("Интенсивность применена ко всем экранам.");
+        } catch (error) {
+          setStatus(`Не удалось изменить интенсивность: ${error.message}`);
+        }
+      });
+
+      $("open-visualizers").addEventListener("click", async () => {
+        try {
+          await window.visualOpXY.openVisualizerWindows();
+          setStatus("Окна визуализации открыты.");
+        } catch (error) {
+          setStatus(`Не удалось открыть окна: ${error.message}`);
+        }
+      });
+
+      for (const [id, visible] of [
+        ["hide-interface", false],
+        ["show-interface", true]
+      ]) {
+        $(id).addEventListener("click", async () => {
+          try {
+            renderState(await window.visualOpXY.setVisualizerUiVisible(visible));
+            setStatus(
+              visible
+                ? "Интерфейс показан на основном экране."
+                : "Интерфейс скрыт. Вернуть его можно здесь или клавишей H."
+            );
+          } catch (error) {
+            setStatus(`Не удалось изменить интерфейс: ${error.message}`);
+          }
+        });
+      }
+
+      if (window.visualOpXY) {
+        window.visualOpXY.onVisualizerCommand((command) => {
+          if (command.type === "sync") {
+            renderState(command.state);
+          }
+        });
+        Promise.all([
+          window.visualOpXY.getVisualizerState(),
+          refreshSavedVisuals()
+        ])
+          .then(([state]) => {
+            renderState(state);
+            setStatus("Готово. Генерируйте, сохраняйте и выбирайте варианты.");
+          })
+          .catch((error) => {
+            setStatus(`Не удалось загрузить сохранённые данные: ${error.message}`);
+          });
+      } else {
+        for (const button of document.querySelectorAll("button")) {
+          button.disabled = true;
+        }
+        setStatus("IPC доступен только в приложении VisualOP-XY.");
+      }
+    </script>
+  </body>
+</html>

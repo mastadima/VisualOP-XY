@@ -1,0 +1,607 @@
+(() => {
+  const THREE = window.VisualOpXYThree;
+  const canvas = document.getElementById("scene");
+  const sceneStatus = document.getElementById("scene-status");
+  const params = new URLSearchParams(window.location.search);
+  const primary = params.get("primary") !== "false";
+  const worldNames = {
+    orbit: "Хроматические орбиты",
+    aurora: "Полярное течение",
+    resonance: "Гармонический цветок",
+    tunnel: "Призма глубины",
+    lattice: "Резонансная сетка",
+    liquid: "Жидкий спектр",
+    nebula: "Световая туманность",
+    vortex: "Спектральный вихрь"
+  };
+  const styleIds = Object.keys(worldNames);
+  const styleMap = new Map(styleIds.map((name, index) => [name, index]));
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance"
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const renderTargets = Array.from(
+    { length: 2 },
+    () =>
+      new THREE.WebGLRenderTarget(1, 1, {
+        depthBuffer: false,
+        stencilBuffer: false,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter
+      })
+  );
+  let previousTargetIndex = 0;
+  const outputScene = new THREE.Scene();
+  const outputCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const outputMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.MeshBasicMaterial({
+      map: renderTargets[0].texture,
+      toneMapped: false
+    })
+  );
+  outputMesh.frustumCulled = false;
+  outputScene.add(outputMesh);
+  const drawingBufferSize = new THREE.Vector2();
+  function resizeTargets() {
+    renderer.getDrawingBufferSize(drawingBufferSize);
+    for (const target of renderTargets) {
+      target.setSize(drawingBufferSize.x, drawingBufferSize.y);
+    }
+  }
+  resizeTargets();
+
+  const fullscreenScene = new THREE.Scene();
+  const fullscreenCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const uniforms = {
+    uTime: { value: 0 },
+    uAspect: { value: window.innerWidth / window.innerHeight },
+    uStyle: { value: 0 },
+    uSeed: { value: 0 },
+    uOverall: { value: 0 },
+    uLow: { value: 0 },
+    uMid: { value: 0 },
+    uHigh: { value: 0 },
+    uBeat: { value: 0 },
+    uPitch: { value: 0.5 },
+    uPitchConfidence: { value: 0 },
+    uPreviousFrame: { value: renderTargets[previousTargetIndex].texture },
+    uColorA: { value: new THREE.Color() },
+    uColorB: { value: new THREE.Color() },
+    uColorC: { value: new THREE.Color() },
+    uSpectrum: { value: new Float32Array(48) },
+    uWaveform: { value: new Float32Array(64) }
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uAspect;
+      uniform float uStyle;
+      uniform float uSeed;
+      uniform float uOverall;
+      uniform float uLow;
+      uniform float uMid;
+      uniform float uHigh;
+      uniform float uBeat;
+      uniform float uPitch;
+      uniform float uPitchConfidence;
+      uniform sampler2D uPreviousFrame;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      uniform vec3 uColorC;
+      uniform float uSpectrum[48];
+      uniform float uWaveform[64];
+
+      const float PI = 3.14159265359;
+      const float TAU = 6.28318530718;
+
+      float line(float distanceToLine, float width) {
+        return 1.0 - smoothstep(width, width * 2.4, abs(distanceToLine));
+      }
+
+      float hash(vec2 point) {
+        return fract(sin(dot(point, vec2(127.1, 311.7)) + uSeed) * 43758.5453);
+      }
+
+      float readSpectrum(float position) {
+        float scaled = clamp(position, 0.0, 0.999) * 47.0;
+        int first = int(floor(scaled));
+        int second = min(first + 1, 47);
+        return mix(uSpectrum[first], uSpectrum[second], fract(scaled));
+      }
+
+      float readWaveform(float position) {
+        float scaled = clamp(position, 0.0, 0.999) * 63.0;
+        int first = int(floor(scaled));
+        int second = min(first + 1, 63);
+        return mix(uWaveform[first], uWaveform[second], fract(scaled));
+      }
+
+      void main() {
+        vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+        float radius = length(p);
+        float angle = atan(p.y, p.x);
+        float time = uTime * (0.42 + uOverall * 0.4);
+        float variationA = hash(vec2(1.17, 7.31));
+        float variationB = hash(vec2(5.43, 2.71));
+        float phaseA = variationA * TAU;
+        float phaseB = variationB * TAU;
+        float angularAudio = readSpectrum(fract((angle + PI) / TAU));
+        float radialAudio = readSpectrum(radius * 0.82);
+        float waveform = readWaveform(fract((angle + PI) / TAU));
+        float bass = uLow;
+        float mid = uMid;
+        float treble = uHigh;
+        float pulse = uBeat;
+        float energy = clamp(
+          uOverall * 0.72 + bass * 0.25 + mid * 0.15 + treble * 0.1 + pulse * 0.15,
+          0.0,
+          1.35
+        );
+        float fieldA = 0.0;
+        float fieldB = 0.0;
+        float fieldC = 0.0;
+        float spectrumLine = 0.0;
+
+        if (uStyle < 0.5) {
+          float orbit = radius - 0.25 - variationB * 0.045 -
+            0.075 * sin(angle * (4.0 + floor(variationA * 4.0)) + phaseA + time * 0.65);
+          fieldA = line(
+            orbit - waveform * (0.04 + energy * 0.12) - bass * 0.08,
+            0.006 + energy * 0.006
+          );
+          fieldB = line(
+            radius - 0.44 - 0.025 * sin(angle * 3.0 + phaseB - time * 0.4),
+            0.004
+          );
+          fieldC = line(
+            sin(angle * (7.0 + floor(variationB * 5.0)) + radius * 10.0 - time * 0.45),
+            0.025
+          ) * 0.55;
+          spectrumLine = line(
+            radius - 0.39 - angularAudio * 0.09 - waveform * 0.025,
+            0.005 + bass * 0.004
+          );
+        } else if (uStyle < 1.5) {
+          for (int strand = 0; strand < 7; strand++) {
+            float layer = float(strand);
+            float wave = sin(
+              p.x * (1.9 + variationA * 0.45 + layer * 0.19) +
+              time * (0.42 + layer * 0.035) +
+              sin(p.x * 1.25 + layer * 0.7 + phaseB) * 0.7
+            );
+            float center = (layer - 3.0) * (0.095 + variationB * 0.02) +
+              wave * (0.12 + treble * 0.09 + energy * 0.08);
+            fieldA += line(p.y - center, 0.0045 + energy * 0.003) *
+              (1.0 - layer * 0.055);
+          }
+          fieldB = line(p.y - 0.38 * sin(p.x * 1.55 - time * 0.22), 0.006);
+          fieldC = line(p.y + 0.32 * sin(p.x * 2.0 + time * 0.18 + 1.4), 0.005);
+          float horizontalPosition = fract(p.x / uAspect + 0.5);
+          float horizontalAudio = readSpectrum(horizontalPosition);
+          spectrumLine = line(
+            p.y - 0.32 * sin(p.x * 1.55 - time * 0.22) -
+              (horizontalAudio - 0.35) * 0.12,
+            0.006 + bass * 0.004
+          );
+        } else if (uStyle < 2.5) {
+          float petalCount = 6.0 + floor(variationA * 5.0);
+          float petals = cos(
+            angle * petalCount + phaseA +
+            0.6 * sin(radius * (4.0 + variationB * 2.0) - time * 0.4)
+          );
+          float flowerRadius = 0.32 + variationB * 0.055 +
+            petals * (0.095 + energy * 0.12) + bass * 0.1 +
+            waveform * (0.035 + energy * 0.08);
+          fieldA = line(radius - flowerRadius, 0.007 + energy * 0.006);
+          fieldB = line(radius - flowerRadius * 1.48, 0.004 + mid * 0.005);
+          fieldC = line(
+            sin(angle * (petalCount * 2.0) + radius * 8.0 + time * 0.3),
+            0.025
+          ) * 0.5;
+          spectrumLine = line(
+            radius - flowerRadius - (radialAudio - 0.35) * 0.055,
+            0.005 + bass * 0.003
+          );
+        } else if (uStyle < 3.5) {
+          float rings = sin(
+            radius * (30.0 + variationA * 8.0) - time * 0.8 -
+            radialAudio * (1.8 + energy * 2.6)
+          );
+          float spokes = sin(
+            angle * (11.0 + floor(variationB * 8.0)) + radius * 5.0 +
+            time * 0.18 + waveform * energy * 0.35
+          );
+          fieldA = line(rings, 0.028 + energy * 0.015);
+          fieldB = line(spokes, 0.02 + mid * 0.012) *
+            (1.0 - smoothstep(0.12, 0.9, radius));
+          fieldC = line(radius - 0.72 - pulse * 0.1 - energy * 0.05, 0.005);
+          spectrumLine = line(
+            radius - 0.39 - radialAudio * 0.12 - waveform * 0.025,
+            0.005 + bass * 0.004
+          );
+        } else if (uStyle < 4.5) {
+          float warp = (0.12 + energy * 0.18) *
+            sin(p.y * (2.5 + variationA) + phaseA + time * 0.35);
+          float gridX = sin(
+            (p.x + warp) * (9.0 + variationA * 4.0) + time * 0.12 +
+            bass * 0.55
+          );
+          float gridY = sin(
+            (p.y - warp) * (11.0 + variationB * 5.0) - time * 0.1 +
+            treble * 0.6
+          );
+          fieldA = line(gridX, 0.027 + energy * 0.012);
+          fieldB = line(gridY, 0.027 + energy * 0.012);
+          fieldC = line(gridX * gridY, 0.02 + treble * 0.012) * 0.65;
+          spectrumLine = line(
+            gridX * gridY - (angularAudio - 0.35) * 0.48,
+            0.02 + treble * 0.008
+          );
+        } else if (uStyle < 5.5) {
+          for (int stream = 0; stream < 5; stream++) {
+            float layer = float(stream);
+            float flow = sin(
+              p.x * (2.1 + variationA * 0.6 + layer * 0.42) +
+              time * (0.3 + layer * 0.035) +
+              sin(p.y * 2.0 + layer + phaseB) * 0.65
+            );
+            float contour = p.y + flow * (0.13 + bass * 0.14 + energy * 0.12) +
+              (layer - 2.0) * 0.15 + waveform * (0.035 + energy * 0.06);
+            fieldA += line(contour, 0.0045 + energy * 0.003) *
+              (1.0 - layer * 0.07);
+            spectrumLine += line(
+              contour - (readSpectrum(fract(p.x / uAspect + 0.5)) - 0.35) * 0.1,
+              0.005 + bass * 0.003
+            ) * (1.0 - layer * 0.07) * 0.2;
+          }
+          fieldB = line(p.y + 0.3 * sin(p.x * 1.45 - time * 0.2), 0.005);
+          fieldC = line(p.y - 0.28 * cos(p.x * 1.65 + time * 0.17), 0.004);
+        } else if (uStyle < 6.5) {
+          float cloud = sin(
+            radius * (9.0 + variationA * 4.0) - time * 0.5 +
+            sin(angle * (2.0 + variationB * 2.0) + phaseA + time * 0.15) *
+              (1.4 + energy * 1.8)
+          );
+          float spiral = sin(
+            angle * (4.0 + floor(variationA * 3.0)) -
+            radius * (10.0 + variationB * 4.0) + time * 0.35 -
+            radialAudio * energy * 2.2
+          );
+          fieldA = line(cloud, 0.045 + energy * 0.018) * 0.38;
+          fieldB = line(spiral, 0.04 + energy * 0.012) * 0.42;
+          fieldC = line(radius - 0.68 - 0.035 * sin(angle * 4.0 - time * 0.25), 0.006);
+          spectrumLine = line(
+            radius - 0.32 - radialAudio * 0.14 - pulse * 0.025,
+            0.006 + bass * 0.004
+          );
+        } else {
+          float spiral = sin(
+            angle * (4.0 + floor(variationA * 4.0)) -
+            radius * (13.0 + variationB * 5.0) + time * 0.42
+          );
+          float outer = sin(
+            angle * (2.0 + floor(variationB * 4.0)) +
+            radius * (7.0 + variationA * 4.0) - time * 0.24
+          );
+          fieldA = line(spiral, 0.035);
+          fieldB = line(outer, 0.035) * 0.72;
+          fieldC = line(radius - 0.26 - angularAudio * 0.13 - pulse * 0.035, 0.006);
+          spectrumLine = line(
+            spiral - (angularAudio - 0.35) * 0.42,
+            0.035 + bass * 0.008
+          );
+        }
+
+        float coreGlow = exp(-radius * (3.8 - bass * 0.6));
+        float vignette = 1.0 - smoothstep(0.78, 1.42, radius);
+        vec3 color = vec3(0.003, 0.006, 0.018);
+        color += uColorA * fieldA * (1.25 + bass * 0.65 + pulse * 0.5);
+        color += uColorB * fieldB * (0.95 + uMid * 0.7 + radialAudio * 0.4);
+        color += uColorC * fieldC * (0.9 + treble * 0.7 + pulse * 0.35);
+        color += mix(uColorA, uColorB, angularAudio) * spectrumLine * (1.0 + bass * 0.8);
+        color += uColorC * coreGlow *
+          (0.18 + bass * 0.42 + pulse * 0.3 + uOverall * 0.3);
+
+        if (uStyle < 0.5) {
+          float orbRadius = 0.22 + bass * 0.08 + pulse * 0.055 + uOverall * 0.06;
+          float sphereDepth = sqrt(max(orbRadius * orbRadius - radius * radius, 0.0));
+          float sphereMask = 1.0 - smoothstep(
+            orbRadius - 0.004,
+            orbRadius + 0.004,
+            radius
+          );
+          vec3 normal = normalize(vec3(p, max(sphereDepth, 0.001)));
+          vec3 lightDirection = normalize(vec3(-0.45, 0.62, 0.78));
+          float diffuse = 0.22 + 0.78 * max(dot(normal, lightDirection), 0.0);
+          float specular = pow(
+            max(dot(reflect(-lightDirection, normal), vec3(0.0, 0.0, 1.0)), 0.0),
+            24.0
+          );
+          float fresnel = pow(1.0 - max(normal.z, 0.0), 2.5);
+          vec3 orbColor = mix(uColorA, uColorB, 0.5 + normal.y * 0.5) * diffuse;
+          orbColor += uColorC * fresnel * (0.75 + energy * 0.65);
+          orbColor += vec3(1.0, 0.93, 0.84) * specular * (0.65 + pulse * 0.8);
+          color = mix(color, orbColor, sphereMask * 0.96);
+        }
+
+        if (uStyle > 5.5 && uStyle < 6.5) {
+          vec3 rayOrigin = vec3(0.0, 0.0, 2.4);
+          vec3 rayDirection = normalize(vec3(p.x * 0.72, p.y, -1.65));
+          vec3 cloudColor = vec3(0.0);
+          float transmittance = 1.0;
+          for (int step = 0; step < 14; step++) {
+            float distanceAlongRay = 2.2 + float(step) * 0.21;
+            vec3 cloudPoint = rayOrigin + rayDirection * distanceAlongRay -
+              vec3(0.0, 0.0, -0.65);
+            float distanceToCenter = length(cloudPoint);
+            float envelope = 1.0 - smoothstep(
+              0.72 + energy * 0.08,
+              1.22 + energy * 0.08,
+              distanceToCenter
+            );
+            float cavity = smoothstep(0.12, 0.62, distanceToCenter);
+            float turbulence = 0.5 + 0.5 *
+              sin(cloudPoint.x * 5.2 + time * 0.6 + phaseA) *
+              cos(cloudPoint.y * 5.8 - time * 0.45 + phaseB) *
+              sin(cloudPoint.z * 4.8 + time * 0.35);
+            float density = envelope * cavity * (0.24 + turbulence * 0.76) *
+              (0.035 + energy * 0.065);
+            vec3 normal = cloudPoint / max(distanceToCenter, 0.001);
+            float lighting = 0.38 + 0.62 * max(
+              dot(normal, normalize(vec3(-0.4, 0.7, 0.6))),
+              0.0
+            );
+            float rim = pow(1.0 - abs(dot(normal, rayDirection)), 2.0);
+            vec3 cloudTint = mix(uColorA, uColorB, turbulence) * lighting;
+            cloudTint += uColorC * rim * (0.2 + energy * 0.35);
+            cloudColor += cloudTint * density * transmittance * 2.4;
+            transmittance *= 1.0 - density * 0.8;
+          }
+          color = color * (0.45 + transmittance * 0.55) + cloudColor;
+          float sphereRadius = 0.38 + energy * 0.13;
+          float sphereDepth = sqrt(max(sphereRadius * sphereRadius - radius * radius, 0.0));
+          float sphereMask = 1.0 - smoothstep(
+            sphereRadius - 0.005,
+            sphereRadius + 0.005,
+            radius
+          );
+          vec3 normal = normalize(vec3(p, max(sphereDepth, 0.001)));
+          vec3 lightDirection = normalize(vec3(-0.45, 0.62, 0.78));
+          float diffuse = 0.12 + 0.88 * max(dot(normal, lightDirection), 0.0);
+          float surfaceBands = sin(
+            normal.y * 15.0 + phaseA + time * 0.45 +
+            sin(normal.x * 11.0 + phaseB) * (1.0 + energy * 1.5) +
+            sin(normal.z * 9.0 + phaseB) * 0.7
+          );
+          float surfacePattern = smoothstep(-0.2, 0.55, surfaceBands);
+          float fresnel = pow(1.0 - max(normal.z, 0.0), 2.2);
+          vec3 surfaceColor = mix(uColorA * 0.18, uColorB * 1.25, surfacePattern);
+          surfaceColor *= diffuse;
+          surfaceColor += uColorC * fresnel * (0.55 + energy * 0.6);
+          surfaceColor += cloudColor * 0.08;
+          color = mix(color, surfaceColor, sphereMask * 0.92);
+        }
+
+        float markerAngle = uPitch * TAU - PI;
+        vec2 markerPosition = vec2(cos(markerAngle), sin(markerAngle)) * 0.4;
+        float markerDistance = length(p - markerPosition);
+        float markerHalo = exp(-markerDistance * 28.0) * uPitchConfidence;
+        float markerCore = (1.0 - smoothstep(0.009, 0.022, markerDistance)) * uPitchConfidence;
+        color += uColorC * markerHalo * (0.28 + treble * 0.45 + pulse * 0.35);
+        color += vec3(0.82, 0.98, 1.0) * markerCore;
+
+        vec2 starCell = floor(vUv * vec2(92.0, 64.0));
+        vec2 starLocal = fract(vUv * vec2(92.0, 64.0)) - 0.5;
+        float starValue = hash(starCell);
+        float starPhase = hash(starCell + 17.0) * TAU;
+        float stars = (1.0 - smoothstep(0.008, 0.035, length(starLocal))) *
+          smoothstep(0.992, 1.0, starValue);
+        color += uColorC * stars * (1.0 + 0.3 * sin(uTime * 0.35 + starPhase));
+        float haze = 0.5 + 0.5 * sin(p.x * 2.4 + sin(p.y * 3.2 + time * 0.2));
+        color += mix(uColorA, uColorB, haze) * (0.035 + radialAudio * 0.06);
+        color = color / (vec3(1.0) + max(color, vec3(0.0)));
+
+        vec2 feedbackPoint = vUv - 0.5;
+        float feedbackAngle = uTime * 0.0015 + pulse * 0.0015;
+        mat2 feedbackRotation = mat2(
+          cos(feedbackAngle), -sin(feedbackAngle),
+          sin(feedbackAngle), cos(feedbackAngle)
+        );
+        vec2 feedbackUv = feedbackRotation * feedbackPoint *
+          (1.001 + bass * 0.0015) + 0.5;
+        vec3 feedbackColor = texture2D(uPreviousFrame, feedbackUv).rgb;
+        color = max(color, feedbackColor * (0.9 - pulse * 0.04));
+        color *= 0.56 + vignette * 0.44;
+        color = max(color, vec3(0.0015, 0.002, 0.008));
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const fullscreen = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  fullscreen.frustumCulled = false;
+  fullscreenScene.add(fullscreen);
+
+  const smoothedAudio = { overall: 0, low: 0, mid: 0, high: 0, beat: 0 };
+  const smoothedSpectrum = new Float32Array(48);
+  const smoothedWaveform = new Float32Array(64);
+  let audioMetrics = window.audioMetrics || {};
+  let visualVolume = 1;
+  let activeSeed = 0;
+  let activeWorld = "";
+  let smoothedPitch = 0.5;
+  let pitchConfidence = 0;
+  let sharedClockOffset;
+  let elapsed = 0;
+  let lastFrameTime = performance.now();
+
+  function createSeededRandom(seed) {
+    let state = seed >>> 0 || 1;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+  }
+
+  function setPreset(seed, world) {
+    const random = createSeededRandom(seed);
+    const presetIndex = styleMap.has(world) ? styleMap.get(world) : 0;
+    const baseHues = [0.55, 0.48, 0.88, 0.61, 0.36, 0.52, 0.74, 0.93];
+    const hue = (baseHues[presetIndex] + (random() - 0.5) * 0.09 + 1) % 1;
+    const colors = [
+      new THREE.Color().setHSL(hue, 0.86, 0.72 + random() * 0.05),
+      new THREE.Color().setHSL((hue + 0.12 + random() * 0.04) % 1, 0.92, 0.69),
+      new THREE.Color().setHSL((hue + 0.28 + random() * 0.05) % 1, 0.94, 0.76)
+    ];
+    uniforms.uColorA.value.copy(colors[0]);
+    uniforms.uColorB.value.copy(colors[1]);
+    uniforms.uColorC.value.copy(colors[2]);
+    uniforms.uStyle.value = presetIndex;
+    uniforms.uSeed.value = random() * 1000;
+    activeSeed = seed;
+    activeWorld = worldNames[world] ? world : "orbit";
+    if (sceneStatus) {
+      sceneStatus.textContent = primary
+        ? `${worldNames[activeWorld]} · Подключите OP-XY по аудио.`
+        : "Генерация синхронизирована с основным экраном.";
+    }
+  }
+
+  function applySceneState(state) {
+    if (!state || typeof state !== "object") {
+      return;
+    }
+    if (
+      Number.isInteger(state.seed) &&
+      (state.seed !== activeSeed || state.world !== activeWorld)
+    ) {
+      setPreset(state.seed, state.world);
+    }
+    if (Number.isFinite(state.volume)) {
+      visualVolume = THREE.MathUtils.clamp(state.volume, 0, 1);
+    }
+  }
+
+  window.addEventListener("visualizer-state", (event) => {
+    applySceneState(event.detail);
+  });
+  window.addEventListener("audio-metrics", (event) => {
+    audioMetrics = event.detail || {};
+  });
+  window.visualOpXY?.onClock(({ timestamp }) => {
+    if (sharedClockOffset === undefined && Number.isFinite(timestamp)) {
+      sharedClockOffset = timestamp - performance.now();
+    }
+  });
+
+  const initialSeed = Number.parseInt(params.get("seed") || "1", 10) >>> 0;
+  setPreset(initialSeed || 1, params.get("world") || "orbit");
+
+  function resize() {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    uniforms.uAspect.value = window.innerWidth / Math.max(1, window.innerHeight);
+    resizeTargets();
+  }
+  window.addEventListener("resize", resize);
+
+  function animate(timestamp) {
+    const delta = Math.min(Math.max((timestamp - lastFrameTime) / 1000, 0), 0.05);
+    lastFrameTime = timestamp;
+    elapsed += delta;
+    uniforms.uTime.value =
+      sharedClockOffset === undefined
+        ? elapsed
+        : (performance.now() + sharedClockOffset) / 1000;
+
+    for (const key of ["overall", "low", "mid", "high", "beat"]) {
+      const target = THREE.MathUtils.clamp(audioMetrics[key] || 0, 0, 1) * visualVolume;
+      const rate =
+        key === "beat"
+          ? target > smoothedAudio[key]
+            ? 9
+            : 3.2
+          : key === "overall"
+            ? target > smoothedAudio[key]
+              ? 8
+              : 3.5
+            : target > smoothedAudio[key]
+              ? 5.5
+              : 3;
+      smoothedAudio[key] +=
+        (target - smoothedAudio[key]) * (1 - Math.exp(-rate * delta));
+    }
+
+    const spectrum = Array.isArray(audioMetrics.spectrum)
+      ? audioMetrics.spectrum
+      : [];
+    const waveform = Array.isArray(audioMetrics.waveform)
+      ? audioMetrics.waveform
+      : [];
+    const spectrumBlend = 1 - Math.exp(-9 * delta);
+    const waveformBlend = 1 - Math.exp(-12 * delta);
+    for (let index = 0; index < smoothedSpectrum.length; index += 1) {
+      smoothedSpectrum[index] +=
+        ((spectrum[index] || 0) - smoothedSpectrum[index]) * spectrumBlend;
+    }
+    for (let index = 0; index < smoothedWaveform.length; index += 1) {
+      smoothedWaveform[index] +=
+        ((waveform[index] || 0) - smoothedWaveform[index]) * waveformBlend;
+    }
+
+    const pitch = audioMetrics.pitch;
+    const targetPitch =
+      pitch && pitch.confidence >= 0.62
+        ? THREE.MathUtils.clamp((pitch.midi - 36) / 48, 0, 1)
+        : undefined;
+    if (targetPitch !== undefined) {
+      smoothedPitch +=
+        (targetPitch - smoothedPitch) * (1 - Math.exp(-2.8 * delta));
+      pitchConfidence += (1 - pitchConfidence) * (1 - Math.exp(-3.5 * delta));
+    } else {
+      pitchConfidence += (0 - pitchConfidence) * (1 - Math.exp(-1.5 * delta));
+    }
+
+    uniforms.uSpectrum.value.set(smoothedSpectrum);
+    uniforms.uWaveform.value.set(smoothedWaveform);
+    uniforms.uOverall.value = smoothedAudio.overall;
+    uniforms.uLow.value = smoothedAudio.low;
+    uniforms.uMid.value = smoothedAudio.mid;
+    uniforms.uHigh.value = smoothedAudio.high;
+    uniforms.uBeat.value = smoothedAudio.beat;
+    uniforms.uPitch.value = smoothedPitch;
+    uniforms.uPitchConfidence.value = pitchConfidence;
+
+    const nextTargetIndex = 1 - previousTargetIndex;
+    uniforms.uPreviousFrame.value = renderTargets[previousTargetIndex].texture;
+    renderer.setRenderTarget(renderTargets[nextTargetIndex]);
+    renderer.render(fullscreenScene, fullscreenCamera);
+    renderer.setRenderTarget(null);
+    outputMesh.material.map = renderTargets[nextTargetIndex].texture;
+    renderer.render(outputScene, outputCamera);
+    previousTargetIndex = nextTargetIndex;
+    requestAnimationFrame(animate);
+  }
+
+  requestAnimationFrame(animate);
+  window.visualOpXYModernEngine = true;
+})();

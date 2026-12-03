@@ -1,0 +1,24 @@
+appId: com.visualopxy.app
+productName: VisualOP-XY
+directories:
+  output: release
+files:
+  - main.js
+  - preload.js
+  - controller.html
+  - visualizer.html
+  - visual-engine.js
+  - three.bundle.js
+mac:
+  target:
+    - dmg
+  entitlements: entitlements.mac.plist
+  entitlementsInherit: entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: VisualOP-XY needs microphone access to analyze audio for visualization.
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
