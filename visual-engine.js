@@ -12,7 +12,11 @@
     lattice: "Резонансная сетка",
     liquid: "Жидкий спектр",
     nebula: "Световая туманность",
-    vortex: "Спектральный вихрь"
+    vortex: "Спектральный вихрь",
+    pixel: "Пиксельный фосфор",
+    oscilloscope: "Векторный осциллограф",
+    plasma: "Жидкая плазма",
+    pocket: "Карманный пиксель"
   };
   const styleIds = Object.keys(worldNames);
   const styleMap = new Map(styleIds.map((name, index) => [name, index]));
@@ -291,7 +295,7 @@
             radius - 0.32 - radialAudio * 0.14 - pulse * 0.025,
             0.006 + bass * 0.004
           );
-        } else {
+        } else if (uStyle < 7.5) {
           float spiral = sin(
             angle * (4.0 + floor(variationA * 4.0)) -
             radius * (13.0 + variationB * 5.0) + time * 0.42
@@ -307,17 +311,185 @@
             spiral - (angularAudio - 0.35) * 0.42,
             0.035 + bass * 0.008
           );
+        } else if (uStyle < 8.5) {
+          vec2 gridSize = vec2(
+            140.0 + floor(variationA * 41.0),
+            78.0 + floor(variationB * 23.0)
+          );
+          vec2 cell = floor(vUv * gridSize);
+          vec2 pixelUv = (cell + 0.5) / gridSize;
+          vec2 pixelPoint = (pixelUv - 0.5) * vec2(uAspect, 1.0);
+          float pixelSpectrum = readSpectrum(pixelUv.x);
+          float pixelWave = readWaveform(pixelUv.x);
+          float barTop = -0.26 + pixelSpectrum *
+            (0.11 + bass * 0.11 + energy * 0.05);
+          float pixelBars = step(-0.39, pixelPoint.y) * step(pixelPoint.y, barTop);
+          float pixelTrace = 0.14 + pixelWave * (0.12 + energy * 0.1);
+          fieldA = pixelBars * (0.68 + pixelSpectrum * 0.3);
+          fieldB = line(pixelPoint.y - pixelTrace, 0.008) *
+            (0.8 + energy * 0.4);
+          fieldC = line(
+            pixelPoint.y - 0.34 - 0.018 * sin(pixelPoint.x * 8.0 + time * 0.22),
+            0.008
+          ) * 0.38;
+          spectrumLine = line(
+            pixelPoint.y - pixelTrace - (pixelSpectrum - 0.35) * 0.045,
+            0.008 + bass * 0.004
+          );
+        } else if (uStyle < 9.5) {
+          float horizontal = fract(p.x / uAspect + 0.5);
+          float primaryWave = readWaveform(horizontal);
+          float secondaryWave = readWaveform(fract(
+            horizontal + 0.04 + variationB * 0.09
+          ));
+          float traceY = primaryWave * (0.28 + bass * 0.42 + energy * 0.14);
+          float secondaryY = secondaryWave * (0.19 + mid * 0.3);
+          float audioBin = readSpectrum(horizontal);
+          fieldA = line(p.y - traceY, 0.006 + energy * 0.003);
+          fieldB = line(p.y - secondaryY, 0.0045 + mid * 0.002) * 0.68;
+          fieldC = step(
+            abs(p.y),
+            0.025 + audioBin * (0.1 + treble * 0.13)
+          ) * 0.34;
+          spectrumLine = line(
+            p.y - traceY - audioBin * (0.045 + bass * 0.06),
+            0.004 + pulse * 0.003
+          );
+        } else if (uStyle < 10.5) {
+          vec2 warped = p * (1.7 + energy * 0.35);
+          float plasmaField = 0.0;
+          for (int iteration = 0; iteration < 5; iteration++) {
+            float radiusSquared = max(dot(warped, warped), 0.16);
+            warped = abs(warped) / radiusSquared -
+              vec2(0.57 + 0.08 * sin(time * 0.12 + phaseA), 0.69);
+            float rotation = 0.22 + variationB * 0.18 + mid * 0.12;
+            mat2 turn = mat2(
+              cos(rotation), -sin(rotation),
+              sin(rotation), cos(rotation)
+            );
+            warped = turn * warped + vec2(
+              0.03 * sin(time * 0.16 + phaseB),
+              0.025 * cos(time * 0.13 + phaseA)
+            );
+            plasmaField += sin(warped.x * 1.7 + warped.y * 1.1 + time * 0.2) /
+              (1.0 + float(iteration) * 0.8);
+          }
+          float contour = sin(plasmaField * 2.8 + time * 0.18);
+          fieldA = line(contour, 0.045 + energy * 0.018);
+          fieldB = line(sin(plasmaField * 1.45 - time * 0.14), 0.05) * 0.72;
+          fieldC = line(
+            sin(plasmaField * 0.72 + angle * 2.0 + phaseB),
+            0.035 + pulse * 0.012
+          ) * 0.7;
+          spectrumLine = line(
+            contour - (angularAudio - 0.35) * (0.28 + bass * 0.25),
+            0.035 + bass * 0.009
+          );
+        } else {
+          float displayRows = 68.0 + floor(variationB * 13.0);
+          vec2 displayGrid = vec2(floor(displayRows * uAspect), displayRows);
+          vec2 displayCell = floor(vUv * displayGrid);
+          vec2 displayUv = (displayCell + 0.5) / displayGrid;
+          vec2 displayPoint = (displayUv - 0.5) * vec2(uAspect, 1.0);
+          float displaySpectrum = readSpectrum(displayUv.x);
+          float displayWave = readWaveform(displayUv.x);
+
+          float bob = sin(time * 0.85 + phaseA) * 0.018 + bass * 0.035 +
+            pulse * 0.018;
+          vec2 mascotCell = floor(
+            (displayUv - vec2(0.5, 0.54 + bob)) * displayGrid + 0.5
+          );
+          float mascotX = abs(mascotCell.x);
+          float mascotY = mascotCell.y;
+          float headWidth = 5.0 + floor(variationA * 2.0);
+          float head = step(mascotX, headWidth) *
+            step(1.0, mascotY) * step(mascotY, 6.0);
+          float antenna = step(mascotX, 1.0) *
+            step(7.0, mascotY) * step(mascotY, 9.0);
+          float torsoWidth = 3.0 + floor(variationB * 2.0);
+          float torso = step(mascotX, torsoWidth) *
+            step(-5.0, mascotY) * step(mascotY, 0.0);
+          float feet = step(abs(mascotX - 2.0), 1.0) *
+            step(-8.0, mascotY) * step(mascotY, -5.0);
+          float eyes = max(
+            step(abs(mascotCell.x - 2.0), 0.5),
+            step(abs(mascotCell.x + 2.0), 0.5)
+          ) * step(abs(mascotY - 4.0), 0.5);
+          float mouth = step(mascotX, 1.0) *
+            step(abs(mascotY - (1.0 + floor(pulse * 1.5))), 0.5);
+          float mascot = max(max(head, antenna), max(torso, feet)) *
+            (1.0 - max(eyes, mouth));
+
+          float meterTop = 0.08 + displaySpectrum * (0.2 + energy * 0.1);
+          float meters = step(0.08, displayUv.y) * step(displayUv.y, meterTop) *
+            step(0.24, abs(displayPoint.x));
+          float traceY = -0.18 + displayWave * (0.08 + energy * 0.06);
+          float waveformTrace = line(displayPoint.y - traceY, 0.012);
+
+          float stepIndex = floor(displayUv.x * 16.0);
+          float stepBand = step(0.07, displayUv.y) * step(displayUv.y, 0.12);
+          float stepPattern = step(
+            0.42,
+            hash(vec2(stepIndex, floor(variationA * 17.0)))
+          );
+          float activeStep = mod(floor(time * 1.3 + phaseB), 16.0);
+          float stepPlayhead = 1.0 - step(0.5, abs(stepIndex - activeStep));
+          float pitchStep = floor(uPitch * 16.0);
+          float pitchMarker = 1.0 - step(0.5, abs(stepIndex - pitchStep));
+          float steps = stepBand *
+            max(stepPattern * 0.42, stepPlayhead * (0.72 + pulse * 0.28));
+          float statusLight = step(
+            0.96,
+            hash(vec2(floor(time * 0.7), floor(variationB * 23.0)))
+          );
+          float headerMeter = step(0.91, displayUv.y) *
+            step(displayUv.y, 0.91 + displaySpectrum * 0.05);
+          float recordIndicator = step(0.91, displayUv.x) *
+            step(displayUv.x, 0.945) * step(0.94, displayUv.y) *
+            step(displayUv.y, 0.96);
+          float border = max(
+            max(step(displayUv.x, 0.015), step(0.985, displayUv.x)),
+            max(step(displayUv.y, 0.02), step(0.98, displayUv.y))
+          );
+
+          fieldA = max(
+            max(mascot * (0.82 + bass * 0.4), meters * 0.48),
+            max(border * 0.18, headerMeter * 0.42)
+          );
+          fieldB = waveformTrace * (0.52 + mid * 0.5);
+          fieldC = max(steps, max(statusLight * 0.85, recordIndicator * 0.8));
+          fieldC = max(fieldC, pitchMarker * uPitchConfidence * stepBand);
+          spectrumLine = line(
+            displayPoint.y - traceY - displaySpectrum * 0.035,
+            0.01 + bass * 0.003
+          );
         }
 
         float coreGlow = exp(-radius * (3.8 - bass * 0.6));
         float vignette = 1.0 - smoothstep(0.78, 1.42, radius);
-        vec3 color = vec3(0.003, 0.006, 0.018);
+        vec3 background = vec3(0.003, 0.006, 0.018);
+        if (uStyle > 7.5 && uStyle < 8.5) {
+          background = vec3(0.008, 0.016, 0.012);
+        } else if (uStyle > 8.5 && uStyle < 9.5) {
+          background = vec3(0.005, 0.009, 0.018);
+        } else if (uStyle > 9.5) {
+          background = vec3(0.012, 0.003, 0.025);
+          if (uStyle > 10.5) {
+            background = vec3(0.004, 0.005, 0.007);
+          }
+        }
+        vec3 color = background;
         color += uColorA * fieldA * (1.25 + bass * 0.65 + pulse * 0.5);
         color += uColorB * fieldB * (0.95 + uMid * 0.7 + radialAudio * 0.4);
         color += uColorC * fieldC * (0.9 + treble * 0.7 + pulse * 0.35);
         color += mix(uColorA, uColorB, angularAudio) * spectrumLine * (1.0 + bass * 0.8);
-        color += uColorC * coreGlow *
-          (0.18 + bass * 0.42 + pulse * 0.3 + uOverall * 0.3);
+        if (
+          uStyle < 7.5 ||
+          (uStyle > 9.5 && uStyle < 10.5)
+        ) {
+          color += uColorC * coreGlow *
+            (0.18 + bass * 0.42 + pulse * 0.3 + uOverall * 0.3);
+        }
 
         if (uStyle < 0.5) {
           float orbRadius = 0.22 + bass * 0.08 + pulse * 0.055 + uOverall * 0.06;
@@ -399,23 +571,52 @@
           color = mix(color, surfaceColor, sphereMask * 0.92);
         }
 
-        float markerAngle = uPitch * TAU - PI;
-        vec2 markerPosition = vec2(cos(markerAngle), sin(markerAngle)) * 0.4;
-        float markerDistance = length(p - markerPosition);
-        float markerHalo = exp(-markerDistance * 28.0) * uPitchConfidence;
-        float markerCore = (1.0 - smoothstep(0.009, 0.022, markerDistance)) * uPitchConfidence;
-        color += uColorC * markerHalo * (0.28 + treble * 0.45 + pulse * 0.35);
-        color += vec3(0.82, 0.98, 1.0) * markerCore;
+        if (uStyle < 10.5) {
+          float markerAngle = uPitch * TAU - PI;
+          vec2 markerPosition = vec2(cos(markerAngle), sin(markerAngle)) * 0.4;
+          float markerDistance = length(p - markerPosition);
+          float markerHalo = exp(-markerDistance * 28.0) * uPitchConfidence;
+          float markerCore =
+            (1.0 - smoothstep(0.009, 0.022, markerDistance)) * uPitchConfidence;
+          color += uColorC * markerHalo * (0.28 + treble * 0.45 + pulse * 0.35);
+          color += vec3(0.82, 0.98, 1.0) * markerCore;
+        }
 
-        vec2 starCell = floor(vUv * vec2(92.0, 64.0));
-        vec2 starLocal = fract(vUv * vec2(92.0, 64.0)) - 0.5;
-        float starValue = hash(starCell);
-        float starPhase = hash(starCell + 17.0) * TAU;
-        float stars = (1.0 - smoothstep(0.008, 0.035, length(starLocal))) *
-          smoothstep(0.992, 1.0, starValue);
-        color += uColorC * stars * (1.0 + 0.3 * sin(uTime * 0.35 + starPhase));
-        float haze = 0.5 + 0.5 * sin(p.x * 2.4 + sin(p.y * 3.2 + time * 0.2));
-        color += mix(uColorA, uColorB, haze) * (0.035 + radialAudio * 0.06);
+        if (
+          uStyle < 7.5 ||
+          (uStyle > 9.5 && uStyle < 10.5)
+        ) {
+          vec2 starCell = floor(vUv * vec2(92.0, 64.0));
+          vec2 starLocal = fract(vUv * vec2(92.0, 64.0)) - 0.5;
+          float starValue = hash(starCell);
+          float starPhase = hash(starCell + 17.0) * TAU;
+          float stars = (1.0 - smoothstep(0.008, 0.035, length(starLocal))) *
+            smoothstep(0.992, 1.0, starValue);
+          color += uColorC * stars * (1.0 + 0.3 * sin(uTime * 0.35 + starPhase));
+          float haze = 0.5 + 0.5 * sin(p.x * 2.4 + sin(p.y * 3.2 + time * 0.2));
+          color += mix(uColorA, uColorB, haze) * (0.035 + radialAudio * 0.06);
+        }
+        if (uStyle > 7.5 && uStyle < 8.5) {
+          float scanline = mod(floor(vUv.y * 90.0), 2.0);
+          color *= 0.82 + scanline * 0.18;
+          color = floor(color * 7.0) / 7.0;
+        } else if (uStyle > 8.5 && uStyle < 9.5) {
+          float gridX = 1.0 - smoothstep(
+            0.001,
+            0.004,
+            abs(fract(vUv.x * 16.0) - 0.5) / 16.0
+          );
+          float gridY = 1.0 - smoothstep(
+            0.001,
+            0.004,
+            abs(fract(vUv.y * 10.0) - 0.5) / 10.0
+          );
+          color += uColorC * (gridX + gridY) * 0.035;
+        } else if (uStyle > 10.5) {
+          float scanline = mod(floor(vUv.y * 72.0), 2.0);
+          color *= 0.84 + scanline * 0.16;
+          color = floor(color * 5.0) / 5.0;
+        }
         color = color / (vec3(1.0) + max(color, vec3(0.0)));
 
         vec2 feedbackPoint = vUv - 0.5;
@@ -427,7 +628,9 @@
         vec2 feedbackUv = feedbackRotation * feedbackPoint *
           (1.001 + bass * 0.0015) + 0.5;
         vec3 feedbackColor = texture2D(uPreviousFrame, feedbackUv).rgb;
-        color = max(color, feedbackColor * (0.9 - pulse * 0.04));
+        if (uStyle < 10.5) {
+          color = max(color, feedbackColor * (0.9 - pulse * 0.04));
+        }
         color *= 0.56 + vignette * 0.44;
         color = max(color, vec3(0.0015, 0.002, 0.008));
         gl_FragColor = vec4(color, 1.0);
@@ -465,13 +668,41 @@
   function setPreset(seed, world) {
     const random = createSeededRandom(seed);
     const presetIndex = styleMap.has(world) ? styleMap.get(world) : 0;
-    const baseHues = [0.55, 0.48, 0.88, 0.61, 0.36, 0.52, 0.74, 0.93];
-    const hue = (baseHues[presetIndex] + (random() - 0.5) * 0.09 + 1) % 1;
-    const colors = [
-      new THREE.Color().setHSL(hue, 0.86, 0.72 + random() * 0.05),
-      new THREE.Color().setHSL((hue + 0.12 + random() * 0.04) % 1, 0.92, 0.69),
-      new THREE.Color().setHSL((hue + 0.28 + random() * 0.05) % 1, 0.94, 0.76)
+    const baseHues = [
+      0.55, 0.48, 0.88, 0.61, 0.36, 0.52, 0.74, 0.93, 0.14, 0.34, 0.79, 0.02
     ];
+    const hue = (baseHues[presetIndex] + (random() - 0.5) * 0.09 + 1) % 1;
+    const isPixelStyle = presetIndex === 8;
+    const isPocketStyle = presetIndex === 11;
+    const secondHue = isPixelStyle ? hue + 0.016 : hue + 0.12 + random() * 0.04;
+    const thirdHue = isPixelStyle ? hue + 0.04 : hue + 0.28 + random() * 0.05;
+    const colors = isPocketStyle
+      ? [
+          new THREE.Color().setHSL(0.6, 0, 0.68 + random() * 0.08),
+          new THREE.Color().setHSL(0.6, 0, 0.96),
+          new THREE.Color().setHSL(
+            (0.985 + random() * 0.02) % 1,
+            0.95,
+            0.66 + random() * 0.08
+          )
+        ]
+      : [
+          new THREE.Color().setHSL(
+            hue,
+            isPixelStyle ? 0.62 : 0.86,
+            0.72 + random() * 0.05
+          ),
+          new THREE.Color().setHSL(
+            secondHue % 1,
+            isPixelStyle ? 0.68 : 0.92,
+            0.69
+          ),
+          new THREE.Color().setHSL(
+            thirdHue % 1,
+            isPixelStyle ? 0.74 : 0.94,
+            0.76
+          )
+        ];
     uniforms.uColorA.value.copy(colors[0]);
     uniforms.uColorB.value.copy(colors[1]);
     uniforms.uColorC.value.copy(colors[2]);

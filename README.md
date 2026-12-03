@@ -7,6 +7,8 @@ visuals across connected displays.
 ## Features
 
 - Procedural shader presets with variations in shape and color.
+- Distinct styles including pixel CRT, vector oscilloscope, fluid plasma, and
+  a Pocket Operator-inspired pixel display tuned to the OP-XY grayscale/red palette.
 - Visual response to overall level, bass, midrange, treble, beats, and pitch.
 - Synchronized full-screen visualizer windows for multiple displays.
 - Generate new visuals, save favorites locally, and restore them later.

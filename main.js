@@ -22,7 +22,11 @@ const visualWorlds = [
   "lattice",
   "liquid",
   "nebula",
-  "vortex"
+  "vortex",
+  "pixel",
+  "oscilloscope",
+  "plasma",
+  "pocket"
 ];
 const legacyVisualWorlds = {
   city: "lattice",
