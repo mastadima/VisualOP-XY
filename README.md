@@ -37,24 +37,30 @@ Download the latest installer from
 
 ## Connect OP-XY audio
 
+> Note: The current in-app interface is in Russian. The labels below are shown
+> in Russian so you can match them on screen.
+
 1. Connect the OP-XY to your computer over USB and make sure it appears as an
    audio input.
-2. In the visualizer panel, choose **OP-XY** from **Audio device**.
-3. Click **Start analysis**. The app displays the overall level, frequency
-   bands, spectrum, and detected pitch.
+2. In the visualizer panel, choose **OP-XY** from **Аудиоустройство** (Audio
+   device).
+3. Click **Начать анализ** (Start analysis). The app displays the overall
+   level, frequency bands, spectrum, and detected pitch.
 4. The visualizer reacts to the audio on every connected display.
 
 ## Generate and save visuals
 
 Use the controller window to:
 
-1. Click **Create new visual** to generate another style and variation.
-2. Enter a name and click **Add to favorites** to save the current version on
-   this computer.
-3. Select a saved favorite and click **Open** to restore it across displays.
-4. Adjust **Visual response intensity** to change how strongly the image reacts
-   to sound.
-5. Use **Hide interface** when you want a clean full-screen display.
+1. Click **Создать новый визуал** (Create new visual) to generate another
+   style and variation.
+2. Enter a name under **Сохранить этот вариант**, then click
+   **Добавить в избранное** (Add to favorites) to save it on this computer.
+3. Under **Избранные варианты**, select a saved favorite and click **Открыть**
+   (Open) to restore it across displays.
+4. Adjust **Интенсивность визуального отклика** (Visual response intensity)
+   to change how strongly the image reacts to sound.
+5. Use **Скрыть интерфейс** (Hide interface) for a clean full-screen display.
 
 ## Run from source
 
