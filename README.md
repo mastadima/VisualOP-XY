@@ -20,8 +20,8 @@ visuals across connected displays.
 Download the latest installer from
 [GitHub Releases](https://github.com/mastadima/VisualOP-XY/releases):
 
-- **macOS Apple Silicon:** `VisualOP-XY-1.0.0-arm64.dmg`
-- **Windows x64:** `VisualOP-XY.Setup.1.0.0.exe`
+- **macOS Apple Silicon:** `VisualOP-XY-1.0.1-arm64.dmg`
+- **Windows x64:** `VisualOP-XY Setup 1.0.1.exe`
 
 ### macOS
 
