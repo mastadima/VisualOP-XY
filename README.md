@@ -17,6 +17,12 @@ visuals across connected displays.
 - Generate new visuals, save favorites locally, and restore them later.
 - Select an audio input directly. MIDI is not required.
 
+## Visual gallery
+
+| Lissajous Echo | Mirrored Resonance | Volumetric Ribbons |
+| --- | --- | --- |
+| ![Lissajous Echo visualizer](screenshots/lissajous.png) | ![Mirrored Resonance visualizer](screenshots/mirrored-resonance.png) | ![Volumetric Ribbons visualizer](screenshots/volumetric-ribbons.png) |
+
 ## Quick start
 
 Download the latest installer from
