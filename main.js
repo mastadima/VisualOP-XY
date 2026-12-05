@@ -26,7 +26,10 @@ const visualWorlds = [
   "pixel",
   "oscilloscope",
   "plasma",
-  "pocket"
+  "pocket",
+  "lissajous",
+  "kaleidoscope",
+  "ribbons"
 ];
 const legacyVisualWorlds = {
   city: "lattice",

@@ -10,6 +10,8 @@ visuals across connected displays.
 - Distinct styles including pixel CRT, vector oscilloscope, fluid plasma, and
   a Pocket Operator-inspired pixel world with a running character and
   audio-reactive scenery in the OP-XY grayscale/red palette.
+- Audio-geometry visuals with Lissajous traces, mirrored resonant patterns,
+  and volumetric audio-reactive ribbons.
 - Visual response to overall level, bass, midrange, treble, beats, and pitch.
 - Synchronized full-screen visualizer windows for multiple displays.
 - Generate new visuals, save favorites locally, and restore them later.
