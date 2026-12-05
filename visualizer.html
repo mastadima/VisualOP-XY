@@ -403,9 +403,13 @@
       let uiVisible = true;
       let audioContext;
       let analyser;
+      let leftChannelAnalyser;
+      let rightChannelAnalyser;
       let audioStream;
       let frequencyData;
       let timeDomainData;
+      let leftChannelTimeDomainData;
+      let rightChannelTimeDomainData;
       let animationFrame;
       let lastUiUpdate = 0;
       let lastPitchUpdate = -Infinity;
@@ -555,7 +559,9 @@
           beat: 0,
           pitch: null,
           spectrum: Array(spectrumSize).fill(0),
-          waveform: Array(waveformSize).fill(0)
+          waveform: Array(waveformSize).fill(0),
+          waveformLeft: Array(waveformSize).fill(0),
+          waveformRight: Array(waveformSize).fill(0)
         };
         renderMetricValues(emptyMetrics);
         window.audioMetrics = emptyMetrics;
@@ -626,8 +632,12 @@
           const context = audioContext;
           audioContext = undefined;
           analyser = undefined;
+          leftChannelAnalyser = undefined;
+          rightChannelAnalyser = undefined;
           frequencyData = undefined;
           timeDomainData = undefined;
+          leftChannelTimeDomainData = undefined;
+          rightChannelTimeDomainData = undefined;
           void context.close().catch((error) => {
             console.error("Failed to close AudioContext:", error);
           });
@@ -784,14 +794,45 @@
         return 0;
       }
 
+      function downsampleWaveform(samples) {
+        return Array.from({ length: waveformSize }, (_, pointIndex) => {
+          const firstSample = Math.floor(
+            (pointIndex * samples.length) / waveformSize
+          );
+          const endSample = Math.floor(
+            ((pointIndex + 1) * samples.length) / waveformSize
+          );
+          let total = 0;
+          for (
+            let sampleIndex = firstSample;
+            sampleIndex < endSample;
+            sampleIndex += 1
+          ) {
+            total += samples[sampleIndex];
+          }
+          return total / Math.max(1, endSample - firstSample);
+        });
+      }
+
       function renderAudioFrame(timestamp) {
-        if (!analyser || !audioContext || !frequencyData || !timeDomainData) {
+        if (
+          !analyser ||
+          !leftChannelAnalyser ||
+          !rightChannelAnalyser ||
+          !audioContext ||
+          !frequencyData ||
+          !timeDomainData ||
+          !leftChannelTimeDomainData ||
+          !rightChannelTimeDomainData
+        ) {
           return;
         }
 
         if (timestamp - lastUiUpdate >= 50) {
           analyser.getByteFrequencyData(frequencyData);
           analyser.getFloatTimeDomainData(timeDomainData);
+          leftChannelAnalyser.getFloatTimeDomainData(leftChannelTimeDomainData);
+          rightChannelAnalyser.getFloatTimeDomainData(rightChannelTimeDomainData);
           const binWidth = audioContext.sampleRate / analyser.fftSize;
           const spectrum = readSpectrum(
             frequencyData,
@@ -803,19 +844,9 @@
             sumSquares += sample * sample;
           }
 
-          const waveform = Array.from({ length: waveformSize }, (_, pointIndex) => {
-            const firstSample = Math.floor(
-              (pointIndex * timeDomainData.length) / 64
-            );
-            const endSample = Math.floor(
-              ((pointIndex + 1) * timeDomainData.length) / 64
-            );
-            let total = 0;
-            for (let sampleIndex = firstSample; sampleIndex < endSample; sampleIndex += 1) {
-              total += timeDomainData[sampleIndex];
-            }
-            return total / Math.max(1, endSample - firstSample);
-          });
+          const waveform = downsampleWaveform(timeDomainData);
+          const waveformLeft = downsampleWaveform(leftChannelTimeDomainData);
+          const waveformRight = downsampleWaveform(rightChannelTimeDomainData);
 
           const rms = Math.sqrt(sumSquares / timeDomainData.length);
           if (timestamp - lastPitchUpdate >= 100) {
@@ -839,7 +870,9 @@
             spectrum,
             pitch: trackedPitch,
             beat: detectBeat(spectrum, rms, timestamp),
-            waveform
+            waveform,
+            waveformLeft,
+            waveformRight
           };
           window.audioMetrics = metrics;
           window.dispatchEvent(new CustomEvent("audio-metrics", { detail: metrics }));
@@ -897,9 +930,24 @@
           analyser = audioContext.createAnalyser();
           analyser.fftSize = 2048;
           analyser.smoothingTimeConstant = 0.35;
-          audioContext.createMediaStreamSource(audioStream).connect(analyser);
+          const audioSource = audioContext.createMediaStreamSource(audioStream);
+          audioSource.connect(analyser);
+          const channelSplitter = audioContext.createChannelSplitter(2);
+          audioSource.connect(channelSplitter);
+          leftChannelAnalyser = audioContext.createAnalyser();
+          rightChannelAnalyser = audioContext.createAnalyser();
+          leftChannelAnalyser.fftSize = 2048;
+          rightChannelAnalyser.fftSize = 2048;
+          channelSplitter.connect(leftChannelAnalyser, 0);
+          channelSplitter.connect(rightChannelAnalyser, 1);
           frequencyData = new Uint8Array(analyser.frequencyBinCount);
           timeDomainData = new Float32Array(analyser.fftSize);
+          leftChannelTimeDomainData = new Float32Array(
+            leftChannelAnalyser.fftSize
+          );
+          rightChannelTimeDomainData = new Float32Array(
+            rightChannelAnalyser.fftSize
+          );
 
           for (const track of audioStream.getTracks()) {
             track.addEventListener(
@@ -1109,7 +1157,8 @@
         pocket: "Карманный пиксель",
         lissajous: "Лиссажу-эхо",
         kaleidoscope: "Зеркальный резонанс",
-        ribbons: "Объёмные ленты"
+        ribbons: "Объёмные ленты",
+        radial: "Радиальный спектр"
       };
 
       function createSeededRandom(seed) {

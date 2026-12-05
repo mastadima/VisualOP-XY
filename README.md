@@ -12,6 +12,12 @@ visuals across connected displays.
   audio-reactive scenery in the OP-XY grayscale/red palette.
 - Audio-geometry visuals with Lissajous traces, mirrored resonant patterns,
   and volumetric audio-reactive ribbons.
+- Stereo oscilloscope and Lissajous modes (left/right mapped to X/Y), plus a
+  petal-shaped radial spectrum.
+- Smooth afterglow, restrained bloom, and subtle CRT chromatic fringe, scanlines,
+  grain, and vignette for analog visuals.
+- Three seed-selected analog palettes: cyan/magenta neon, amber phosphor, and
+  mint/lime.
 - Visual response to overall level, bass, midrange, treble, beats, and pitch.
 - Synchronized full-screen visualizer windows for multiple displays.
 - Generate new visuals, save favorites locally, and restore them later.
@@ -19,17 +25,19 @@ visuals across connected displays.
 
 ## Visual gallery
 
-| Lissajous Echo | Mirrored Resonance | Volumetric Ribbons |
+| Stereo Oscilloscope | Stereo Lissajous | Radial Spectrum |
 | --- | --- | --- |
-| ![Lissajous Echo visualizer](screenshots/lissajous.png) | ![Mirrored Resonance visualizer](screenshots/mirrored-resonance.png) | ![Volumetric Ribbons visualizer](screenshots/volumetric-ribbons.png) |
+| ![Stereo oscilloscope with neon afterglow](screenshots/oscilloscope-stereo.png) | ![Stereo Lissajous figure](screenshots/lissajous.png) | ![Audio-reactive radial spectrum](screenshots/radial-spectrum.png) |
+| Mirrored Resonance | Volumetric Ribbons | |
+| ![Mirrored Resonance visualizer](screenshots/mirrored-resonance.png) | ![Volumetric Ribbons visualizer](screenshots/volumetric-ribbons.png) | |
 
 ## Quick start
 
 Download the latest installer from
 [GitHub Releases](https://github.com/mastadima/VisualOP-XY/releases):
 
-- **macOS Apple Silicon:** `VisualOP-XY-1.0.2-arm64.dmg`
-- **Windows x64:** `VisualOP-XY.Setup.1.0.2.exe`
+- **macOS Apple Silicon:** `VisualOP-XY-1.0.3-arm64.dmg`
+- **Windows x64:** `VisualOP-XY.Setup.1.0.3.exe`
 
 ### macOS
 

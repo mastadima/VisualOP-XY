@@ -29,7 +29,8 @@ const visualWorlds = [
   "pocket",
   "lissajous",
   "kaleidoscope",
-  "ribbons"
+  "ribbons",
+  "radial"
 ];
 const legacyVisualWorlds = {
   city: "lattice",

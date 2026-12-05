@@ -19,7 +19,8 @@
     pocket: "Карманный пиксель",
     lissajous: "Лиссажу-эхо",
     kaleidoscope: "Зеркальный резонанс",
-    ribbons: "Объёмные ленты"
+    ribbons: "Объёмные ленты",
+    radial: "Радиальный спектр"
   };
   const styleIds = Object.keys(worldNames);
   const styleMap = new Map(styleIds.map((name, index) => [name, index]));
@@ -46,12 +47,102 @@
   let previousTargetIndex = 0;
   const outputScene = new THREE.Scene();
   const outputCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const outputUniforms = {
+    uTexture: { value: renderTargets[0].texture },
+    uResolution: {
+      value: new THREE.Vector2(window.innerWidth, window.innerHeight)
+    },
+    uTime: { value: 0 },
+    uAnalog: { value: 0 },
+    uLow: { value: 0 },
+    uHigh: { value: 0 },
+    uBeat: { value: 0 }
+  };
+  const outputMaterial = new THREE.ShaderMaterial({
+    uniforms: outputUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uTexture;
+      uniform vec2 uResolution;
+      uniform float uTime;
+      uniform float uAnalog;
+      uniform float uLow;
+      uniform float uHigh;
+      uniform float uBeat;
+      const float PI = 3.14159265359;
+
+      float hash(vec2 point) {
+        return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      vec3 bloomSample(vec2 uv) {
+        return max(texture2D(uTexture, uv).rgb - vec3(0.46), vec3(0.0));
+      }
+
+      void main() {
+        vec3 source = texture2D(uTexture, vUv).rgb;
+        vec3 color = source;
+        if (uAnalog > 0.5) {
+          float shift = (1.1 + uHigh * 1.3) / max(uResolution.x, 1.0);
+          vec3 chromatic = vec3(
+            texture2D(uTexture, vUv + vec2(shift, 0.0)).r,
+            source.g,
+            texture2D(uTexture, vUv - vec2(shift, 0.0)).b
+          );
+          float luminance = dot(source, vec3(0.2126, 0.7152, 0.0722));
+          color = mix(
+            source,
+            chromatic,
+            0.075 * smoothstep(0.12, 0.65, luminance)
+          );
+
+          vec2 glowStep = vec2(2.4) / max(uResolution, vec2(1.0));
+          vec3 bloom =
+            bloomSample(vUv + vec2(glowStep.x, 0.0)) +
+            bloomSample(vUv - vec2(glowStep.x, 0.0)) +
+            bloomSample(vUv + vec2(0.0, glowStep.y)) +
+            bloomSample(vUv - vec2(0.0, glowStep.y)) +
+            bloomSample(vUv + glowStep) +
+            bloomSample(vUv - glowStep) +
+            bloomSample(vUv + vec2(glowStep.x, -glowStep.y)) +
+            bloomSample(vUv + vec2(-glowStep.x, glowStep.y));
+          bloom *= 0.125;
+          float highFlicker = 1.0 + uHigh * 0.035 * sin(
+            uTime * 32.0 + hash(floor(vUv * uResolution)) * 6.28318
+          );
+          color += bloom * (0.2 + uLow * 0.1 + uBeat * 0.24) * highFlicker;
+
+          float scanline = 0.985 + 0.015 *
+            sin(vUv.y * uResolution.y * PI);
+          color *= scanline;
+          float noise = hash(floor(vUv * uResolution) + floor(uTime * 24.0));
+          color += (noise - 0.5) * 0.007;
+          float radius = length(
+            (vUv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0)
+          );
+          float vignette = 1.0 - smoothstep(0.48, 0.92, radius);
+          color *= 0.92 + vignette * 0.08;
+        }
+
+        gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false
+  });
   const outputMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
-    new THREE.MeshBasicMaterial({
-      map: renderTargets[0].texture,
-      toneMapped: false
-    })
+    outputMaterial
   );
   outputMesh.frustumCulled = false;
   outputScene.add(outputMesh);
@@ -92,6 +183,7 @@
     for (const target of renderTargets) {
       target.setSize(drawingBufferSize.x, drawingBufferSize.y);
     }
+    outputUniforms.uResolution.value.copy(drawingBufferSize);
     volumeRenderTarget.setSize(drawingBufferSize.x, drawingBufferSize.y);
     volumeCamera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
     volumeCamera.updateProjectionMatrix();
@@ -117,7 +209,9 @@
     uColorB: { value: new THREE.Color() },
     uColorC: { value: new THREE.Color() },
     uSpectrum: { value: new Float32Array(48) },
-    uWaveform: { value: new Float32Array(64) }
+    uWaveform: { value: new Float32Array(64) },
+    uWaveformLeft: { value: new Float32Array(64) },
+    uWaveformRight: { value: new Float32Array(64) }
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -148,6 +242,8 @@
       uniform vec3 uColorC;
       uniform float uSpectrum[48];
       uniform float uWaveform[64];
+      uniform float uWaveformLeft[64];
+      uniform float uWaveformRight[64];
 
       const float PI = 3.14159265359;
       const float TAU = 6.28318530718;
@@ -177,11 +273,51 @@
         return mix(uSpectrum[first], uSpectrum[second], fract(scaled));
       }
 
+      float catmullRom(float a, float b, float c, float d, float blend) {
+        float blendSquared = blend * blend;
+        float blendCubed = blendSquared * blend;
+        return 0.5 * (
+          2.0 * b +
+          (-a + c) * blend +
+          (2.0 * a - 5.0 * b + 4.0 * c - d) * blendSquared +
+          (-a + 3.0 * b - 3.0 * c + d) * blendCubed
+        );
+      }
+
       float readWaveform(float position) {
         float scaled = clamp(position, 0.0, 0.999) * 63.0;
-        int first = int(floor(scaled));
-        int second = min(first + 1, 63);
-        return mix(uWaveform[first], uWaveform[second], fract(scaled));
+        int center = int(floor(scaled));
+        return catmullRom(
+          uWaveform[max(center - 1, 0)],
+          uWaveform[center],
+          uWaveform[min(center + 1, 63)],
+          uWaveform[min(center + 2, 63)],
+          fract(scaled)
+        );
+      }
+
+      float readWaveformLeft(float position) {
+        float scaled = clamp(position, 0.0, 0.999) * 63.0;
+        int center = int(floor(scaled));
+        return catmullRom(
+          uWaveformLeft[max(center - 1, 0)],
+          uWaveformLeft[center],
+          uWaveformLeft[min(center + 1, 63)],
+          uWaveformLeft[min(center + 2, 63)],
+          fract(scaled)
+        );
+      }
+
+      float readWaveformRight(float position) {
+        float scaled = clamp(position, 0.0, 0.999) * 63.0;
+        int center = int(floor(scaled));
+        return catmullRom(
+          uWaveformRight[max(center - 1, 0)],
+          uWaveformRight[center],
+          uWaveformRight[min(center + 1, 63)],
+          uWaveformRight[min(center + 2, 63)],
+          fract(scaled)
+        );
       }
 
       void main() {
@@ -385,22 +521,26 @@
           );
         } else if (uStyle < 9.5) {
           float horizontal = fract(p.x / uAspect + 0.5);
-          float primaryWave = readWaveform(horizontal);
-          float secondaryWave = readWaveform(fract(
-            horizontal + 0.04 + variationB * 0.09
-          ));
-          float traceY = primaryWave * (0.28 + bass * 0.42 + energy * 0.14);
-          float secondaryY = secondaryWave * (0.19 + mid * 0.3);
+          float channelScale = 0.34 + bass * 0.34 + energy * 0.08;
+          float leftY = readWaveformLeft(horizontal) * channelScale - 0.12;
+          float rightY = readWaveformRight(horizontal) * channelScale + 0.12;
           float audioBin = readSpectrum(horizontal);
-          fieldA = line(p.y - traceY, 0.006 + energy * 0.003);
-          fieldB = line(p.y - secondaryY, 0.0045 + mid * 0.002) * 0.68;
-          fieldC = step(
-            abs(p.y),
-            0.025 + audioBin * (0.1 + treble * 0.13)
-          ) * 0.34;
+          float leftDistance = abs(p.y - leftY);
+          float rightDistance = abs(p.y - rightY);
+          float lineWidth = 0.0028 + bass * 0.0045;
+          float leftGlow = exp(-leftDistance * (38.0 - treble * 8.0));
+          float rightGlow = exp(-rightDistance * (38.0 - treble * 8.0));
+          fieldA = line(p.y - leftY, lineWidth) * (0.9 + bass * 0.35) +
+            leftGlow * (0.09 + treble * 0.035);
+          fieldB = line(p.y - rightY, lineWidth * 0.82) *
+            (0.76 + mid * 0.28) + rightGlow * (0.06 + treble * 0.03);
+          fieldC = line(
+            p.y - (leftY + rightY) * 0.5 - audioBin * (0.08 + treble * 0.11),
+            0.0018 + treble * 0.002
+          ) * (0.28 + treble * 0.38);
           spectrumLine = line(
-            p.y - traceY - audioBin * (0.045 + bass * 0.06),
-            0.004 + pulse * 0.003
+            p.y - leftY - audioBin * (0.035 + bass * 0.05),
+            0.002 + pulse * 0.003
           );
         } else if (uStyle < 10.5) {
           vec2 warped = p * (1.7 + energy * 0.35);
@@ -578,21 +718,15 @@
           );
           spectrumLine = windTrace * 0.18;
         } else if (uStyle < 12.5) {
-          float frequencyX = 2.0 + floor(variationA * 4.0);
-          float frequencyY = 3.0 + floor(variationB * 5.0);
-          float offset = 0.08 + variationA * 0.22;
           float curveDistance = 10.0;
           float curvePosition = 0.0;
           vec2 previousPoint = vec2(0.0);
-          for (int pointIndex = 0; pointIndex <= 32; pointIndex++) {
-            float position = float(pointIndex) / 32.0;
-            float phase = position * TAU;
+          for (int pointIndex = 0; pointIndex <= 48; pointIndex++) {
+            float position = float(pointIndex) / 48.0;
             vec2 curvePoint = vec2(
-              sin(phase * frequencyX + phaseA + time * 0.12) * 0.33 +
-                readWaveform(position) * (0.06 + bass * 0.08),
-              sin(phase * frequencyY + phaseB - time * 0.1) * 0.25 +
-                readWaveform(fract(position + offset)) * (0.06 + mid * 0.08)
-            );
+              readWaveformLeft(position),
+              readWaveformRight(position)
+            ) * (0.48 + bass * 0.22);
             curvePoint.x *= min(uAspect, 1.8);
             if (pointIndex > 0) {
               float distanceToCurve = segmentDistance(p, previousPoint, curvePoint);
@@ -603,19 +737,17 @@
             }
             previousPoint = curvePoint;
           }
-          float curveGlow = exp(-curveDistance * (24.0 - treble * 3.0));
-          float curveCore = exp(-curveDistance * 120.0);
-          fieldA = curveCore * (0.62 + bass * 0.25 + pulse * 0.25) +
-            curveGlow * 0.07;
-          fieldB = curveGlow * (0.06 + mid * 0.08);
+          float curveGlow = exp(-curveDistance * (28.0 - treble * 5.0));
+          float curveCore = line(curveDistance, 0.003 + bass * 0.004);
+          fieldA = curveCore * (0.82 + bass * 0.35 + pulse * 0.18) +
+            curveGlow * (0.08 + treble * 0.04);
+          fieldB = curveGlow * (0.08 + mid * 0.08);
           fieldC = line(
-            radius - 0.29 -
-              sin(angle * (3.0 + floor(variationB * 3.0)) + phaseA + time * 0.08) *
-                0.04 -
-              waveform * (0.02 + bass * 0.025),
-            0.0025 + treble * 0.002
-          ) * 0.58;
-          spectrumLine = curveCore * (0.32 + readSpectrum(curvePosition) * 0.68);
+            radius - 0.035 - pulse * 0.018 - bass * 0.02,
+            0.002 + treble * 0.002
+          ) * (0.2 + pulse * 0.35);
+          spectrumLine = curveCore *
+            (0.24 + readSpectrum(curvePosition) * (0.56 + treble * 0.2));
         } else if (uStyle < 13.5) {
           float symmetry = 4.0 + floor(variationA * 5.0);
           float mirroredAngle = abs(
@@ -641,7 +773,7 @@
               (0.035 + pulse * 0.035),
             0.0035 + pulse * 0.003
           );
-        } else {
+        } else if (uStyle < 14.5) {
           float angularWave = readWaveform(fract((angle + PI) / TAU));
           float orbit = radius - 0.18 -
             0.06 * sin(angle * (3.0 + floor(variationA * 4.0)) + phaseA + time * 0.18) -
@@ -656,6 +788,25 @@
             orbit - readSpectrum(fract((angle + PI) / TAU)) * 0.08,
             0.003 + treble * 0.003
           );
+        } else {
+          float angularPosition = fract((angle + PI) / TAU);
+          float radialSpectrum = readSpectrum(angularPosition);
+          float petalCount = 8.0 + floor(variationA * 9.0);
+          float petalPulse = sin(angle * petalCount + phaseA + time * 0.08);
+          float centerRadius = 0.09 + bass * 0.045 + pulse * 0.035;
+          float petalRadius = centerRadius + radialSpectrum *
+            (0.44 + bass * 0.16) + petalPulse * (0.008 + treble * 0.012);
+          float innerRadius = centerRadius + radialSpectrum *
+            (0.3 + bass * 0.1) - 0.018;
+          fieldA = line(radius - petalRadius, 0.003 + bass * 0.0045);
+          fieldB = line(radius - innerRadius, 0.002 + treble * 0.0025) *
+            (0.42 + treble * 0.34);
+          fieldC = exp(-radius * (12.0 - bass * 2.0)) *
+            (0.12 + uOverall * 0.18 + pulse * 0.38);
+          spectrumLine = line(
+            radius - petalRadius - radialSpectrum * (0.018 + treble * 0.025),
+            0.0018 + treble * 0.002
+          ) * (0.32 + treble * 0.52);
         }
 
         float coreGlow = exp(-radius * (3.8 - bass * 0.6));
@@ -839,14 +990,26 @@
         vec2 feedbackUv = feedbackRotation * feedbackPoint *
           (1.001 + bass * 0.0015) + 0.5;
         vec3 feedbackColor = texture2D(uPreviousFrame, feedbackUv).rgb;
-        if (uStyle > 11.5 && uStyle < 12.5) {
-          color = max(color, feedbackColor * (0.48 - pulse * 0.08));
+        if (
+          (uStyle > 8.5 && uStyle < 9.5) ||
+          (uStyle > 11.5 && uStyle < 12.5) ||
+          uStyle > 14.5
+        ) {
+          color = max(color, feedbackColor * (0.82 + bass * 0.025));
         } else if (uStyle > 12.5) {
           color = max(color, feedbackColor * (0.72 - pulse * 0.08));
         } else if (uStyle < 10.5) {
           color = max(color, feedbackColor * (0.9 - pulse * 0.04));
         }
-        color *= 0.56 + vignette * 0.44;
+        float vignetteStrength = 0.44;
+        if (
+          (uStyle > 8.5 && uStyle < 9.5) ||
+          (uStyle > 11.5 && uStyle < 12.5) ||
+          uStyle > 14.5
+        ) {
+          vignetteStrength = 0.22;
+        }
+        color *= 1.0 - (1.0 - vignette) * vignetteStrength;
         color = max(color, vec3(0.0015, 0.002, 0.008));
         gl_FragColor = vec4(color, 1.0);
       }
@@ -862,6 +1025,8 @@
   const smoothedAudio = { overall: 0, low: 0, mid: 0, high: 0, beat: 0 };
   const smoothedSpectrum = new Float32Array(48);
   const smoothedWaveform = new Float32Array(64);
+  const smoothedWaveformLeft = new Float32Array(64);
+  const smoothedWaveformRight = new Float32Array(64);
   const ribbonSegments = 192;
   const ribbonSides = 6;
 
@@ -1040,14 +1205,15 @@
     const presetIndex = styleMap.has(world) ? styleMap.get(world) : 0;
     const baseHues = [
       0.55, 0.48, 0.88, 0.61, 0.36, 0.52, 0.74, 0.93, 0.14, 0.34, 0.79, 0.02,
-      0.56, 0.84, 0.08
+      0.56, 0.84, 0.08, 0.52
     ];
     const hue = (baseHues[presetIndex] + (random() - 0.5) * 0.09 + 1) % 1;
     const isPixelStyle = presetIndex === 8;
     const isPocketStyle = presetIndex === 11;
+    const isAnalogStyle = [9, 12, 15].includes(presetIndex);
     const secondHue = isPixelStyle ? hue + 0.016 : hue + 0.12 + random() * 0.04;
     const thirdHue = isPixelStyle ? hue + 0.04 : hue + 0.28 + random() * 0.05;
-    const colors = isPocketStyle
+    let colors = isPocketStyle
       ? [
           new THREE.Color().setHSL(0.6, 0, 0.68 + random() * 0.08),
           new THREE.Color().setHSL(0.6, 0, 0.96),
@@ -1074,6 +1240,16 @@
             0.76
           )
         ];
+    if (isAnalogStyle) {
+      const analogPalettes = [
+        [0x67efff, 0x7780ff, 0xff70d1],
+        [0xffc767, 0xff794d, 0xffefad],
+        [0x72ffd3, 0xc3ff70, 0x82bfff]
+      ];
+      colors = analogPalettes[seed % analogPalettes.length].map(
+        (color) => new THREE.Color(color)
+      );
+    }
     uniforms.uColorA.value.copy(colors[0]);
     uniforms.uColorB.value.copy(colors[1]);
     uniforms.uColorC.value.copy(colors[2]);
@@ -1088,6 +1264,7 @@
     volumeOverlay.visible = world === "ribbons";
     uniforms.uStyle.value = presetIndex;
     uniforms.uSeed.value = random() * 1000;
+    outputUniforms.uAnalog.value = isAnalogStyle ? 1 : 0;
     activeSeed = seed;
     activeWorld = worldNames[world] ? world : "orbit";
     if (sceneStatus) {
@@ -1168,6 +1345,12 @@
     const waveform = Array.isArray(audioMetrics.waveform)
       ? audioMetrics.waveform
       : [];
+    const waveformLeft = Array.isArray(audioMetrics.waveformLeft)
+      ? audioMetrics.waveformLeft
+      : waveform;
+    const waveformRight = Array.isArray(audioMetrics.waveformRight)
+      ? audioMetrics.waveformRight
+      : waveform;
     const spectrumBlend = 1 - Math.exp(-9 * delta);
     const waveformBlend = 1 - Math.exp(-12 * delta);
     for (let index = 0; index < smoothedSpectrum.length; index += 1) {
@@ -1177,6 +1360,12 @@
     for (let index = 0; index < smoothedWaveform.length; index += 1) {
       smoothedWaveform[index] +=
         ((waveform[index] || 0) - smoothedWaveform[index]) * waveformBlend;
+      smoothedWaveformLeft[index] +=
+        ((waveformLeft[index] || 0) - smoothedWaveformLeft[index]) *
+        waveformBlend;
+      smoothedWaveformRight[index] +=
+        ((waveformRight[index] || 0) - smoothedWaveformRight[index]) *
+        waveformBlend;
     }
     ribbonClock = uniforms.uTime.value;
     if (volumeOverlay.visible) {
@@ -1198,6 +1387,8 @@
 
     uniforms.uSpectrum.value.set(smoothedSpectrum);
     uniforms.uWaveform.value.set(smoothedWaveform);
+    uniforms.uWaveformLeft.value.set(smoothedWaveformLeft);
+    uniforms.uWaveformRight.value.set(smoothedWaveformRight);
     uniforms.uOverall.value = smoothedAudio.overall;
     uniforms.uLow.value = smoothedAudio.low;
     uniforms.uMid.value = smoothedAudio.mid;
@@ -1218,7 +1409,11 @@
       renderer.setClearColor(rendererClearColor, rendererClearAlpha);
     }
     renderer.setRenderTarget(null);
-    outputMesh.material.map = renderTargets[nextTargetIndex].texture;
+    outputUniforms.uTexture.value = renderTargets[nextTargetIndex].texture;
+    outputUniforms.uTime.value = uniforms.uTime.value;
+    outputUniforms.uLow.value = smoothedAudio.low;
+    outputUniforms.uHigh.value = smoothedAudio.high;
+    outputUniforms.uBeat.value = smoothedAudio.beat;
     renderer.render(outputScene, outputCamera);
     previousTargetIndex = nextTargetIndex;
     requestAnimationFrame(animate);
